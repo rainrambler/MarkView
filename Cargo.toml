@@ -56,6 +56,11 @@ ratex-svg = { version = "0.1", features = ["embed-fonts"] }
 resvg = "0.50"
 
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# 导出 Word：docx 本质是一个装着 OOXML 的 zip。只开 deflate（复用项目里已有的
+# flate2/zlib-rs），不把 bzip2 / zstd / aes 等用不到的一堆东西拉进来。
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# 导出 Word 时内联图片（`data:` URI）的解码；这个版本已经在依赖树里。
+base64 = "0.23"
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

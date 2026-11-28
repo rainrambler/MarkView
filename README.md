@@ -41,6 +41,10 @@ cargo run -- notes.md            # open a file (or just drag one into the window
 - Export to HTML: a self-contained file with its own stylesheet that follows the system
   light/dark setting and prints cleanly. Formulas are baked in as inline SVG — vector, themed
   via `currentColor`, no KaTeX script and no network; the cost is a somewhat larger file.
+- Export to Word (`.docx`): a real editable document, not an HTML file with a new extension.
+  Headings, lists, tables, task lists, footnotes and links become native Word objects; local
+  images, Mermaid diagrams and formulas are embedded as PNGs, so the file is self-contained.
+  The View → Math switch applies here too.
 - Recent-files list, drag and drop, and `markview notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 
@@ -60,7 +64,7 @@ On macOS these use ⌘; elsewhere `Command` maps to Ctrl.
 | --- | --- |
 | ⌘N / ⌘O | New / Open |
 | ⌘S / ⌘⇧S | Save / Save As |
-| ⌘E | Export as HTML |
+| ⌘E / ⌘⇧E | Export as HTML / Word document |
 | ⌘1 / ⌘2 / ⌘3 | Editor only / Split / Preview only |
 | ⌘⇧O / ⌘⇧L | Outline / Line numbers |
 | ⌘⇧T | Cycle theme |
@@ -141,6 +145,7 @@ src/
   prefs.rs         Preferences (serde-persisted through eframe storage)
   i18n.rs          UI string table (English / Simplified Chinese)
   markdown.rs      Pure logic: outline extraction, word count, HTML export
+   docx.rs          Pure logic: Markdown events -> OOXML parts -> .docx zip
   mermaid.rs       Pure logic: split on mermaid fences, render, bitmap cache
   math.rs          Pure logic: LaTeX -> SVG (RaTeX) -> texture, formula cache
   fonts.rs         CJK font loading
@@ -156,7 +161,7 @@ src/
 tests/fixtures/    Manual fixtures (see Testing)
 ```
 
-### Three design notes
+### Four design notes
 
 **Interaction is a two-step process.** UI code only pushes *what the user wants* into a
 `Vec<Action>`; everything is executed after all panels have been drawn. That way menu items and
@@ -206,6 +211,13 @@ uses). The base paint colour becomes `currentColor`, so one file covers light an
 that explicitly asks for `\color{red}` keeps its own colour. The export honours the same
 *View → Math* switch as the preview.
 
+The Word export takes a different road: rather than converting HTML to Word, it consumes the same
+pulldown-cmark event stream and writes WordprocessingML parts (`document.xml`, `styles.xml`,
+`numbering.xml`, `footnotes.xml`, relationships) straight into a zip. That keeps tables, footnotes
+and hyperlinks editable in Word. Images are resolved relative to the document, and Mermaid blocks
+and LaTeX formulas reuse the preview's pure-Rust renderers — baked to PNG at 2× so the finished
+file is portable. The *View → Math* switch applies here as well; with it off, `$...$` stays literal.
+
 ## Testing
 
 ```bash
@@ -223,6 +235,9 @@ cargo test
 - `markdown.rs` — HTML export turns math into inline SVG (with a baseline offset where the formula
   has depth), keeps explicit `\color{...}` colours, leaves broken formulas as source text, and
   leaves `$...$` alone when math is switched off.
+- `docx.rs` — builds a real `.docx` in memory and reads it back: required parts, native
+  headings/lists/tables/footnotes/hyperlinks, XML escaping, local image embedding, Mermaid and
+  formula rasterisation, and the math switch (off → source text stays in the document).
 - `mermaid.rs` — fence splitting: a `mermaid` fence nested inside another fence does not count,
   unterminated fences, CRLF, and the invariant that re-joining every segment reproduces the
   source byte for byte.
@@ -242,6 +257,8 @@ agrees with what the document says.
 | `merman` | Mermaid rendering (pure Rust: parse + layout + SVG + rasterise) |
 | `ratex-parser` / `ratex-layout` / `ratex-svg` | LaTeX math: parse, layout, SVG export (KaTeX's Rust port) |
 | `resvg` | Rasterising the math SVG (already pulled in by `merman`) |
+| `zip` | Packing the OOXML parts into a `.docx` (deflate only) |
+| `base64` | Decoding `data:` image URIs during Word export |
 | `egui_extras` | syntect syntax highlighting, image loading |
 | `rfd` | Native file dialogs |
 | `skrifa` | Validating that system fonts parse and reading their metrics (epaint panics if they do not parse) |

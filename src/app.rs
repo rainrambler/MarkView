@@ -15,6 +15,7 @@ use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::CodeTheme;
 
 use crate::document::{DocError, Document};
+use crate::docx;
 use crate::fonts;
 use crate::i18n::{Language, fill};
 use crate::markdown::{self, Heading, Stats, byte_to_char};
@@ -112,6 +113,7 @@ pub enum Action {
     /// 先保存，成功则继续执行原本被拦下的那件事。
     SaveAndProceed(AfterDiscard),
     ExportHtml,
+    ExportDocx,
     Quit,
 
     // 「已确认放弃修改」之后强制执行，不再问第二遍
@@ -480,6 +482,49 @@ impl App {
         }
     }
 
+    /// 导出真正的 Word 文档。和 HTML 导出一样，未保存的改动也原样写出去。
+    fn export_docx(&mut self) {
+        let s = self.prefs.language.strings();
+        let stem = self
+            .doc
+            .path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| s.untitled_stem.to_owned());
+
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(s.dialog_export_docx_title)
+            .add_filter(s.filter_docx, &["docx"])
+            .set_file_name(format!("{stem}.docx"));
+        if let Some(dir) = self.prefs.last_dir.clone() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(path) = dialog.save_file() else {
+            return;
+        };
+
+        // 图片按文档所在目录解析；公式跟着同一个「数学公式」开关走。
+        let base_dir = self.doc.dir();
+        let result = docx::to_docx(
+            &self.doc.text,
+            &stem,
+            base_dir.as_deref(),
+            self.prefs.render_math,
+        )
+        .and_then(|bytes| std::fs::write(&path, bytes).map_err(|err| err.to_string()));
+        match result {
+            Ok(()) => {
+                if let Some(dir) = path.parent() {
+                    self.prefs.last_dir = Some(dir.to_path_buf());
+                }
+                let shown = path.display().to_string();
+                self.set_toast_info(fill(s.toast_exported, &[("path", &shown)]));
+            }
+            Err(err) => self.set_toast_error(fill(s.toast_export_failed, &[("err", &err)])),
+        }
+    }
+
     /// 有未保存改动时先弹确认框；返回 true 表示可以立刻继续。
     fn guard(&mut self, then: AfterDiscard) -> bool {
         if !self.doc.dirty || self.bypass_guard {
@@ -524,6 +569,7 @@ impl App {
                     }
                 }
                 Action::ExportHtml => self.export_html(),
+                Action::ExportDocx => self.export_docx(),
                 Action::Quit => {
                     if self.guard(AfterDiscard::Quit) {
                         self.bypass_guard = true;
@@ -858,6 +904,7 @@ static SHORTCUTS: &[(KeyboardShortcut, Action)] = &[
     (keys::SAVE, Action::Save),
     (keys::SAVE_AS, Action::SaveAs),
     (keys::EXPORT_HTML, Action::ExportHtml),
+    (keys::EXPORT_DOCX, Action::ExportDocx),
     (keys::QUIT, Action::Quit),
     // 视图
     (keys::VIEW_EDITOR, Action::SetView(ViewMode::Editor)),

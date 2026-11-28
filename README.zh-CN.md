@@ -50,6 +50,9 @@ cargo run -- 笔记.md           # 直接打开指定文件（也支持把文件
 - 保存时原样保留 CRLF / LF 换行风格与 UTF-8 BOM，不污染 git diff
 - 导出为 HTML（自带样式，跟随系统深浅色，可直接打印；公式烘成内联 SVG —— 矢量、跟着
   `currentColor` 走主题、不挂 KaTeX 也不联网，代价是文件大一点）
+- 导出为 Word（`.docx`）：生成真正可编辑的文档，不是改了扩展名的 HTML。标题、列表、表格、
+  任务列表、脚注、链接都是 Word 原生对象；本地图片、Mermaid 图和公式烘成 PNG 嵌进文件，
+  单独拷走也不会丢图。同样跟随「数学公式」开关
 - 最近打开列表、拖放文件、`markview 文件.md` 命令行传参
 - 未保存改动在关窗 / 换文件前会拦下来确认
 
@@ -68,7 +71,7 @@ macOS 上是 ⌘，其他平台 `Command` 对应 Ctrl。
 | --- | --- |
 | ⌘N / ⌘O | 新建 / 打开 |
 | ⌘S / ⌘⇧S | 保存 / 另存为 |
-| ⌘E | 导出为 HTML |
+| ⌘E / ⌘⇧E | 导出为 HTML / Word 文档 |
 | ⌘1 / ⌘2 / ⌘3 | 只看编辑 / 左右分栏 / 只看预览 |
 | ⌘⇧O / ⌘⇧L | 大纲 / 行号 |
 | ⌘⇧T | 切换配色 |
@@ -147,6 +150,7 @@ src/
   prefs.rs         偏好设置（serde 持久化到 eframe storage）
   i18n.rs          界面文案表（英文 / 简体中文）
   markdown.rs      纯逻辑：大纲提取、字数统计、HTML 导出
+   docx.rs          纯逻辑：Markdown 事件 -> OOXML 部件 -> .docx 压缩包
   mermaid.rs       纯逻辑：按 mermaid 围栏切段、渲染与位图缓存
   math.rs          纯逻辑：LaTeX -> SVG（RaTeX）-> 贴图，公式缓存
   fonts.rs         中文字体加载
@@ -162,7 +166,7 @@ src/
 tests/fixtures/    手工验收用的样本文件（见「测试」）
 ```
 
-### 三个值得说明的设计
+### 四个值得说明的设计
 
 **交互分两步走。** UI 代码只往一个 `Vec<Action>` 里塞"用户想干什么"，等所有面板画完之后再统一执行。
 这样菜单项和快捷键共用同一套处理逻辑，也不会在画 UI 的时候和借用检查器打架。
@@ -200,6 +204,12 @@ host theme，把 egui 的页面底色和深浅色喂进去 —— 默认管线�
 把基线压回去（KaTeX 输出的 HTML 也是这么干的）。基准色换成 `currentColor`，一份文件就能同时
 应付深浅色；公式里显式写了 `\color{red}` 的照样是红色。导出同样跟着「视图 → 数学公式」开关走。
 
+**Word 导出不绕 HTML。** `docx.rs` 吃的是同一条 pulldown-cmark 事件流，直接写出 WordprocessingML
+部件（`document.xml` / `styles.xml` / `numbering.xml` / `footnotes.xml` / 关系表）并打进 zip，
+所以表格、脚注、超链接在 Word 里都还能继续编辑。图片按文档所在目录解析，Mermaid 和公式复用
+预览的纯 Rust 渲染，2 倍分辨率烘成 PNG 嵌进包里，文件单独拷走也不丢图。
+「视图 → 数学公式」关掉时 `$...$` 会原样留在文字里。
+
 ## 测试
 
 ```bash
@@ -213,6 +223,9 @@ cargo test
   块级公式独占一行并居中、坏 LaTeX 退回源码、第二帧复用贴图、深色主题下字形是浅色的
 - `markdown.rs`：HTML 导出把公式变成内联 SVG（有深度的公式带上基线偏移）、保留显式的
   `\color{...}` 颜色、坏公式退回源码、关掉开关时 `$...$` 原样留着
+- `docx.rs`：在内存里拼出 `.docx` 再读回来验证 —— 必备部件齐全、标题/列表/表格/脚注/超链接
+  都是 Word 原生对象、文本正确转义、本地图片嵌入、Mermaid 与公式能烘成图片、关掉开关后
+  公式源码留在正文里
 - `mermaid.rs`：围栏切段（别的围栏里的 `mermaid` 不算数、没闭合的围栏、CRLF、
   切完拼回去必须和原文逐字节一致）
 - `i18n.rs`：占位符替换、英文单复数选择，以及两种语言的文案表条目数必须一致
@@ -229,6 +242,8 @@ cargo test
 | `merman` | Mermaid 渲染（纯 Rust：解析 + 布局 + SVG + 光栅化） |
 | `ratex-parser` / `ratex-layout` / `ratex-svg` | LaTeX 公式：解析、排版、SVG 导出（KaTeX 的 Rust 移植） |
 | `resvg` | 把公式 SVG 光栅化成贴图（`merman` 已经拉着同一个版本） |
+| `zip` | 把 OOXML 部件打进 `.docx`（只开 deflate） |
+| `base64` | 导出 Word 时解码 `data:` 形式的图片 |
 | `egui_extras` | syntect 语法高亮、图片加载 |
 | `rfd` | 系统原生文件对话框 |
 | `skrifa` | 校验系统字体是否可解析、读取字体度量（epaint 解析失败会直接 panic） |

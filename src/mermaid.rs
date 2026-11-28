@@ -509,6 +509,13 @@ fn render_png(
     Ok(output.bytes().to_vec())
 }
 
+/// 导出用：把一段 Mermaid 源码画成白底、2 倍分辨率的 PNG。
+///
+/// 和预览里的缓存分开 —— 导出只跑一次，不需要 egui 上下文或 debounce。
+pub fn to_png(source: &str) -> Result<Vec<u8>, MermaidError> {
+    render_png(source, false, 2.0, Color32::WHITE)
+}
+
 /// 把颜色往白（正数）或黑（负数）方向推，返回 `#rrggbb`。
 fn shade(color: Color32, amount: f32) -> String {
     let mix = |channel: u8| {

@@ -38,6 +38,9 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 if item(ui, s.item_export_html, &key(keys::EXPORT_HTML)) {
                     actions.push(Action::ExportHtml);
                 }
+                if item(ui, s.item_export_docx, &key(keys::EXPORT_DOCX)) {
+                    actions.push(Action::ExportDocx);
+                }
                 ui.separator();
 
                 // 最近打开（列表为空时整项置灰）

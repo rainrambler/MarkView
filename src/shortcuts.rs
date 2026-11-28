@@ -26,6 +26,8 @@ pub mod keys {
     pub const SAVE_AS: KeyboardShortcut =
         KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::S);
     pub const EXPORT_HTML: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::E);
+    pub const EXPORT_DOCX: KeyboardShortcut =
+        KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::E);
     pub const QUIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Q);
 
     // -------------------------------------------------------------- 视图
@@ -89,6 +91,7 @@ static PLACEHOLDERS: &[(&str, KeyboardShortcut)] = &[
     ("save", keys::SAVE),
     ("save_as", keys::SAVE_AS),
     ("export_html", keys::EXPORT_HTML),
+    ("export_docx", keys::EXPORT_DOCX),
     // 视图
     ("view_editor", keys::VIEW_EDITOR),
     ("view_split", keys::VIEW_SPLIT),
