@@ -16,11 +16,17 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use egui::{Color32, TextureHandle, TextureOptions, Ui};
-use merman::render::raster::RasterOptions;
-use merman::render::{HeadlessRenderer, HostThemeProfile, HostThemeRootBackground};
+use merman::svg::export::{NativeFontOptions, RasterOptions};
+use merman::svg::{CssOverridePolicy, SvgOutputPolicy, SvgPipelinePreset};
+use merman::{
+    MermaidEngine, OperationControl, PngRequest, RenderOutput, RenderRequest, Renderer,
+    SourcePresentationConfig, SvgRequest,
+};
+use serde_json::json;
 
 use crate::i18n::{Strings, fill};
 
@@ -255,24 +261,13 @@ impl BlockState {
 /// Mermaid 渲染缓存与绘制入口。
 ///
 /// 缓存键里带上深浅色、缩放比和底色：任何一样变了，图的配色或清晰度就跟着变。
+#[derive(Default)]
 pub struct MermaidCache {
-    renderer: HeadlessRenderer,
     /// 值里第二个数是最后一次被用到的 `tick`，淘汰时挑最小的。
     entries: HashMap<u64, (Entry, u64)>,
     /// 按块号排的状态，见 [`BlockState`]。
     blocks: Vec<BlockState>,
     tick: u64,
-}
-
-impl Default for MermaidCache {
-    fn default() -> Self {
-        Self {
-            renderer: HeadlessRenderer::new(),
-            entries: HashMap::new(),
-            blocks: Vec::new(),
-            tick: 0,
-        }
-    }
 }
 
 impl MermaidCache {
@@ -389,22 +384,9 @@ impl MermaidCache {
         ppp: f32,
         canvas: Color32,
     ) -> Result<Ready, MermaidError> {
-        // 配色跟着 egui 走。host theme 会编译成一份 MermaidConfig + 输出管线，
-        // 每次渲染都重建一遍，但只有缓存没命中时才会走到这里，不心疼。
-        let profile = theme(dark, canvas);
-        let renderer = self.renderer.clone().with_host_theme(&profile);
-
-        let options = RasterOptions::default()
-            // 界面缩放 2 倍时就多画一倍像素，省得图被放大后发虚
-            .with_scale(ppp)
-            // 根节点自己会铺一层 canvas，这里再兜一道：万一哪天管线不再写根背景，
-            // 也不至于得到一张透明 PNG
-            .with_background(css(canvas));
-
-        let png = renderer
-            .render_png_sync(source, &options)
-            .map_err(|err| MermaidError::Decode(err.to_string()))?
-            .ok_or(MermaidError::NotADiagram)?;
+        // 配色跟着 egui 走。配置和输出管线每次渲染都重建一遍，
+        // 但只有缓存没命中时才会走到这里，不心疼。
+        let png = render_png(source, dark, ppp, canvas)?;
 
         let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
             .map_err(|err| MermaidError::Decode(err.to_string()))?
@@ -442,29 +424,89 @@ impl MermaidCache {
     }
 }
 
-/// 按宿主配色拼一份 host theme。
-///
-/// 用内置的编辑器浅色/深色预设打底（它已经给了成对的节点色、边框色、状态色），
-/// 只把"底色"换成 egui 的页面色，节点色再从底色往外推一点 —— 否则预设的深色节点色
-/// 和页面色几乎一样，方块会看不见。
-fn theme(dark: bool, canvas: Color32) -> HostThemeProfile {
-    let mut profile = if dark {
-        HostThemeProfile::editor_dark()
-    } else {
-        HostThemeProfile::editor_light()
-    };
+/// 光栅化要用的系统字体：只在第一次渲染时扫描一次，之后共享同一份上下文。
+fn font_context() -> Result<&'static merman::svg::export::NativeFontContext, MermaidError> {
+    static FONTS: OnceLock<Result<merman::svg::export::NativeFontContext, String>> =
+        OnceLock::new();
+    FONTS
+        .get_or_init(|| {
+            NativeFontOptions::default()
+                .with_system_fonts(true)
+                .load(&OperationControl::new())
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|err| MermaidError::Decode(err.clone()))
+}
 
+/// 按宿主配色渲染一张 PNG。
+///
+/// 新版 merman 用 site config 注入 Mermaid 配色、用输出管线给根节点铺底色。
+/// 节点色从 egui 的页面色往外推一点 —— 否则深色预设的节点色和页面色几乎一样，
+/// 方块会看不见。
+fn render_png(
+    source: &str,
+    dark: bool,
+    ppp: f32,
+    canvas: Color32,
+) -> Result<Vec<u8>, MermaidError> {
     // 深色界面往白里推、浅色界面往黑里推
     let step = if dark { 0.08 } else { -0.08 };
-    profile.roles.canvas = Some(css(canvas));
-    profile.roles.surface = Some(shade(canvas, step));
-    profile.roles.surface_alt = Some(shade(canvas, step * 1.75));
-    // 连线上的文字（比如 `-->|是|`）需要一块贴住画布的底，否则线会从字里穿过去
-    profile.roles.edge_label_background = Some(css(canvas));
-    // 默认的根背景是 Mermaid 那套写死的 white
-    profile.output.root_background = HostThemeRootBackground::Canvas;
+    let ink = shade(canvas, if dark { 0.75 } else { -0.75 });
+    let config = SourcePresentationConfig::from_value(json!({
+        "theme": if dark { "dark" } else { "base" },
+        "themeVariables": {
+            "darkMode": dark,
+            "background": css(canvas),
+            "primaryColor": shade(canvas, step),
+            "secondaryColor": shade(canvas, step * 1.75),
+            "primaryBorderColor": ink,
+            "primaryTextColor": ink,
+            "lineColor": ink,
+            "textColor": ink,
+            // 连线上的文字（比如 `-->|是|`）需要一块贴住画布的底，否则线会从字里穿过去
+            "edgeLabelBackground": css(canvas),
+        }
+    }));
+    let renderer =
+        Renderer::new().with_presentation_engine(MermaidEngine::new().with_site_config(config));
 
-    profile
+    let output = renderer
+        .render(RenderRequest::png(
+            source,
+            OperationControl::new(),
+            PngRequest {
+                svg: SvgRequest {
+                    // 默认管线会往根节点写 `background-color:white`，深色界面里就是一块白板
+                    pipeline: Some(
+                        SvgOutputPolicy {
+                            // 与旧版 host theme 的 resvg-safe 编辑器管线保持一致：
+                            // 去掉 foreignObject 的重复文字、让宿主配色压过内置 !important CSS
+                            preset: SvgPipelinePreset::ResvgSafe,
+                            css_override_policy: CssOverridePolicy::StripExistingImportant,
+                            root_background_color: Some(css(canvas)),
+                            drop_native_duplicate_fallbacks: true,
+                            ..Default::default()
+                        }
+                        .pipeline(),
+                    ),
+                    ..Default::default()
+                },
+                options: RasterOptions::default()
+                    // 界面缩放 2 倍时就多画一倍像素，省得图被放大后发虚
+                    .with_scale(ppp)
+                    // 根节点自己会铺一层 canvas，这里再兜一道：万一哪天管线不再写根背景，
+                    // 也不至于得到一张透明 PNG
+                    .with_matte(css(canvas))
+                    .with_font_context(font_context()?.clone()),
+            },
+        ))
+        .map_err(|err| MermaidError::Decode(err.to_string()))?;
+
+    let RenderOutput::Png(Some(output)) = output else {
+        return Err(MermaidError::NotADiagram);
+    };
+    Ok(output.bytes().to_vec())
 }
 
 /// 把颜色往白（正数）或黑（负数）方向推，返回 `#rrggbb`。
@@ -607,16 +649,7 @@ mod tests {
             (false, Color32::from_gray(248)),
             (true, Color32::from_gray(27)),
         ] {
-            let png = HeadlessRenderer::new()
-                .with_host_theme(&theme(dark, canvas))
-                .render_png_sync(
-                    source,
-                    &RasterOptions::default()
-                        .with_scale(1.0)
-                        .with_background(css(canvas)),
-                )
-                .expect("渲染报错")
-                .expect("没认出这是一张图");
+            let png = render_png(source, dark, 1.0, canvas).expect("渲染报错");
 
             let image = image::load_from_memory(&png)
                 .expect("PNG 解不开")
