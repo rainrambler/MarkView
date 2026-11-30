@@ -280,6 +280,65 @@ pub fn to_html(tex: &str, display: bool) -> Option<String> {
     ))
 }
 
+/// 文章导出用：把公式烘成 PNG，连像素尺寸和基线深度一起交出去。
+///
+/// 和预览里的 [`show`] 走同一套 RaTeX + resvg 管线，只是颜色直接写进位图、
+/// 不经过 `currentColor` —— 公众号会清洗内联 SVG，PNG 更稳。
+pub struct PngMath {
+    pub bytes: Vec<u8>,
+    /// 位图宽（px），写进 `<img width>` 防止布局跳动。
+    pub width: u32,
+    /// 位图高（px）。
+    pub height: u32,
+    /// 基线以下的深度（px），给行内公式的 `vertical-align` 用。
+    pub depth_px: f32,
+}
+
+/// 排版 + 光栅化成 PNG。返回 `None` 表示源码有错或公式过大，调用方退回源码。
+pub fn to_png(tex: &str, display: bool, color: Color32, em_px: f32) -> Option<PngMath> {
+    let tex = tex.trim();
+    if tex.is_empty() || tex.len() > MAX_SOURCE {
+        return None;
+    }
+    let list = typeset(tex, display, ratex_color(color)).ok()?;
+    let svg = render_to_svg(
+        &list,
+        &SvgOptions {
+            font_size: em_px as f64,
+            padding: 0.0,
+            embed_glyphs: true,
+            ..Default::default()
+        },
+    );
+    // 与 [`render`] 一样把 dpi 定成 72，让 1pt = 1px
+    let tree = resvg::usvg::Tree::from_str(
+        &svg,
+        &resvg::usvg::Options {
+            dpi: 72.0,
+            ..Default::default()
+        },
+    )
+    .ok()?;
+    let size = tree.size();
+    let width = (size.width().ceil() as u32).max(1);
+    let height = (size.height().ceil() as u32).max(1);
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return None;
+    }
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pixmap.as_mut(),
+    );
+    Some(PngMath {
+        bytes: pixmap.encode_png().ok()?,
+        width,
+        height,
+        depth_px: list.depth as f32 * em_px,
+    })
+}
+
 /// 用 `attrs` 替换 `<svg>` 开标签上原本的 `width`/`height`（ratex-svg 写的是 pt）。
 ///
 /// 拿不到预期结构就返回 `None`：调用方退回源码，总比输出一段坏掉的 SVG 强。

@@ -257,7 +257,7 @@ fn math_event(tex: &str, display: bool) -> pulldown_cmark::Event<'static> {
     }
 }
 
-fn escape_html(s: &str) -> String {
+pub(crate) fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

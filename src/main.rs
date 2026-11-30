@@ -32,6 +32,7 @@
 //! 打包成 macOS 应用（Dock 里才会有图标）：`packaging/build-app.sh`
 
 mod app;
+mod beautify;
 mod docx;
 mod document;
 mod fonts;

@@ -49,6 +49,10 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   Headings, lists, tables, task lists, footnotes and links become native Word objects; local
   images, Mermaid diagrams and formulas are embedded as PNGs, so the file is self-contained.
   The View → Math switch applies here too.
+- **Export as article HTML**: copy inline-styled HTML that pastes straight into the WeChat or
+  Zhihu editor (or save it as `.html`). Platform rules flatten footnotes, downgrade external
+  links to visible URLs for WeChat, colour code blocks inline, and bake formulas / Mermaid into
+  images. Risky items (local or `data:` images) are listed before copying. No shortcut key.
 - Recent-files list, drag and drop, and `markview notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 
@@ -146,6 +150,7 @@ assets/            Generated icons: AppIcon.ico (Windows), AppIcon.icns (macOS),
 src/
   main.rs          Entry point: window options, drag-and-drop, render backend
   app.rs           Application state machine: action queue, main loop, shortcut table
+  beautify.rs      Article rules engine: Markdown -> inline-styled HTML plus risk notices
   document.rs      Document model: disk I/O, CRLF/BOM fidelity, dirty flag
   prefs.rs         Preferences (serde-persisted through eframe storage)
   i18n.rs          UI string table (English / Simplified Chinese)
@@ -253,6 +258,10 @@ cargo test
 text, so you can open it (`cargo run -- tests/fixtures/linetest.md`) and confirm that the gutter
 agrees with what the document says.
 
+`tests/fixtures/article-wechat.md` covers the article-export edge cases (external links, local
+and remote images, footnotes, tables, task lists, formulas and Mermaid). Open it, run the File →
+Export as article HTML action, paste into the target editor and compare against the risk list.
+
 ## Dependencies
 
 | Crate | Purpose |
@@ -263,7 +272,9 @@ agrees with what the document says.
 | `ratex-parser` / `ratex-layout` / `ratex-svg` | LaTeX math: parse, layout, SVG export (KaTeX's Rust port) |
 | `resvg` | Rasterising the math SVG (already pulled in by `merman`) |
 | `zip` | Packing the OOXML parts into a `.docx` (deflate only) |
-| `base64` | Decoding `data:` image URIs during Word export |
+| `base64` | Decoding `data:` image URIs during Word export; embedding article images and formulas |
+| `arboard` | Writing the `text/html` clipboard flavour for the WeChat / Zhihu export |
+| `syntect` (html) | Inline-coloured code blocks in article export |
 | `egui_extras` | syntect syntax highlighting, image loading |
 | `rfd` | Native file dialogs |
 | `skrifa` | Validating that system fonts parse and reading their metrics (epaint panics if they do not parse) |

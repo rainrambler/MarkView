@@ -1,7 +1,7 @@
 # MarkView 文章美化功能设计（微信公众号 / 知乎）
 
-> 状态：设计冻结（评审结论已落实） · 日期：2026-11-30
-> 交付范围：**仅设计文档**，不含实现代码。
+> 状态：设计冻结（评审结论已落实）；**P0 已实现**，P1/P2 待排期 · 日期：2026-11-30
+> 原始交付范围为设计文档；P0 的实现已按本文落地。
 
 ---
 
@@ -93,8 +93,8 @@
 | --- | --- | --- |
 | `pulldown-cmark 0.13` | 事件流解析 | 与 `markdown::to_html` 完全相同的 Options（表格/删除线/任务列表/脚注/数学） |
 | `syntect 5.3`（需加 `html` feature） | 代码块高亮 | `syntect::html::highlighted_html_for_string` 已输出内联 `<span style="color:#...">`，正好适合公众号 |
-| `math::to_html` | 公式 | 复用内联 SVG；导出时把 `currentColor` 替换成目标正文色，或经 `resvg` 转 PNG `data:` URI |
-| `mermaid`（需抽出纯函数） | 图表 | 现 `mermaid::show` 绑定 UI；新增 `mermaid::render_png(...) -> Result<Vec<u8>>` 供导出调用，缓存沿用 |
+| `math::to_html` / `math::to_png` | 公式 | SVG 模式复用 `to_html` 并把 `currentColor` 替换成目标正文色；P0 新增 `to_png`，把 RaTeX + resvg 管线直接烘成 PNG `data:` URI |
+| `mermaid::to_png` | 图表 | 仓库里已有这个纯函数（白底 2 倍分辨率），P0 直接复用，无需抽取；预览侧的 `MermaidCache` 不受影响 |
 | `uri::base_uri` / `image_destination` | 图片路径解析 | 相对路径按文档目录解析，规则与预览一致 |
 | `markdown::escape_html` | HTML 属性转义 | `style`/`title` 等值必须转义 |
 
@@ -156,7 +156,8 @@ pub struct Notice {
   1. 平台切换：`公众号 / 知乎`（分段按钮）；
   2. 选项：图片策略下拉、公式模式下拉（**默认随平台：公众号 `Png` / 知乎 `Svg`**）、"保留原始 HTML"勾选；
   3. **规则命中清单**：展示 `Vec<Notice>`，例如"检测到 2 张本地图片——公众号会丢弃，请先上传"；
-  4. 近似预览：用 `egui_commonmark` 渲染正文并套用对应阅读主题（见第 5 节），注明"仅近似，最终以平台编辑器为准"；
+  4. 近似预览：**P0 不做，留到 P1**（阅读主题本身属于能力 B）。P0 的弹窗只显示风险清单和一句
+     "近似预览以目标编辑器为准"的说明；
   5. 按钮：`复制到剪贴板`、`保存为 .html`、`取消`。
 - 复制成功后 toast："已复制公众号 HTML，粘贴到编辑器即可；检测到 2 处风险，详见清单。"
 
@@ -178,7 +179,7 @@ pub struct Notice {
 | `TaskListMarker(bool)` | `<span style="color:#07C160;">☑</span>` / `☐` | `<span style="color:#0066FF;">☑</span>` / `☐` | 不可交互，只呈现状态 |
 | `FootnoteReference` + `FootnoteDefinition` | 两遍解析：第一遍收集定义并渲染成 HTML 片段；第二遍把引用替换为 `<sup style="color:#576B95;">1</sup>`，文末追加 `<section style="border-top:1px solid #E5E5E5;padding-top:8px;font-size:12px;color:#888;">1. …</section>` | 同 | 平台无脚注原生支持；必须内联 |
 | `InlineMath` / `DisplayMath` | `MathMode::Png`：`<img src="data:image/png;base64,…" style="vertical-align:middle;">`；`Svg`：`math::to_html` 的产物但把 `currentColor` 替换为正文色 | 默认 `Svg`（知乎对内联 SVG 更宽容），失败退回 PNG | 复用 §3.2；公式源码放 `aria-label` |
-| mermaid 围栏 | `mermaid::render_png` → `<figure><img src="data:image/png;base64,…"><figcaption>Mermaid 图</figcaption></figure>` | 同 | 失败则退回 `<pre>` 显示源码并记 Notice |
+| mermaid 围栏 | `mermaid::to_png` → `<figure><img src="data:image/png;base64,…"><figcaption>Mermaid 图</figcaption></figure>` | 同 | 失败则退回 `<pre>` 显示源码并记 Notice |
 | `Event::Html` / `InlineHtml` | 默认丢弃 | 默认丢弃 | `keep_raw_html` 打开时保留；防止平台清洗造成不可预期结果 |
 
 **实现要点**
@@ -371,17 +372,18 @@ ui.scope(|ui| {
 | 文件 | 改动 |
 | --- | --- |
 | `src/beautify.rs`（新） | `PlatformRules`、事件改写、样式 token、`ArticleHtml` / `Notice`、源码改写纯函数 |
-| `src/mermaid.rs` | 抽出 `render_png`（供 HTML 导出复用）+ 保留现有 `show` 的缓存/防抖路径 |
-| `src/app.rs` | 新增 `Action::{ExportArticleHtml, OpenAdapt, AdaptSource, SetArticleTheme}`；`Dialog` 新变体；`handle_actions` 分支；菜单/快捷键表 |
-| `src/ui/menu.rs` | `文件` 加"导出为文章 HTML…"；`编辑` 加两个适配项；`视图` 加"阅读主题"子菜单 |
-| `src/ui/dialogs.rs` | 两个 Modal：`ExportArticle`、`AdaptSource` |
-| `src/ui/preview.rs` | 用 `ui.scope` + token 覆盖样式；限制栏宽 |
-| `src/prefs.rs` | `article_theme` + `ArticleExportOptions`（serde default） |
-| `src/i18n.rs` | 中英双语文案（条目数一致性测试会自动校验） |
+| `src/mermaid.rs` | **不改 P0**：`to_png` 已存在，直接复用；`show` 的缓存/防抖路径保持原样 |
+| `src/math.rs` | P0 新增 `to_png`（RaTeX + resvg → PNG + 基线深度），供公众号公式模式使用 |
+| `src/app.rs` | P0：`Action::{ExportArticleHtml, CopyArticleHtml, SaveArticleHtml}`、`Dialog::ExportArticle`、剪贴板 / 保存处理；P1/P2 的动作后续再加 |
+| `src/ui/menu.rs` | P0：`文件` 加"导出为文章 HTML…"；P1/P2 的视图主题与源码适配后续再加 |
+| `src/ui/dialogs.rs` | P0：`ExportArticle` Modal；P1/P2 的 `AdaptSource` 后续再加 |
+| `src/ui/preview.rs` | P1：用 `ui.scope` + token 覆盖样式；限制栏宽 |
+| `src/prefs.rs` | P1：`article_theme`（serde default）；P0 的导出选项只留在 Modal 状态里，不持久化 |
+| `src/i18n.rs` | P0：中英双语文案（条目数一致性测试会自动校验） |
 | `src/shortcuts.rs` | **不改**（评审确认不配快捷键） |
-| `Cargo.toml` | `arboard = "3.7"`、`syntect = { version = "5.3", features = ["html"] }` |
-| `README.zh-CN.md` / `README.md` | 功能与快捷键表格更新 |
-| `tests/fixtures/` | 新增 `article-wechat.md`（含外链/图片/脚注/公式/mermaid/表格）做人工验收 |
+| `Cargo.toml` | P0：`arboard = "3.7"`、`syntect = { version = "5.3", features = ["html"] }` |
+| `README.zh-CN.md` / `README.md` | P0：功能、依赖与代码结构更新 |
+| `tests/fixtures/article-wechat.md` | P0 新增：外链/图片/脚注/公式/mermaid/表格的人工验收样本 |
 
 ---
 
@@ -436,7 +438,7 @@ ui.scope(|ui| {
 
 | 阶段 | 内容 | 价值 |
 | --- | --- | --- |
-| **P0** | 规则引擎 + 能力 A（复制 HTML / 保存 .html / 告警清单） | 解决"公众号发 Markdown 文章"的最大痛点，闭环可用 |
+| **P0 ✅ 已完成** | 规则引擎 + 能力 A（复制 HTML / 保存 .html / 告警清单） | 已落地：`beautify.rs`、导出弹窗、i18n、菜单、README 与验收样本，107 项测试全绿 |
 | **P1** | 能力 B（阅读主题） | 编辑时即可按目标平台观感校对，复用同一套 token |
 | **P2** | 能力 C（源码改写） | 进一步减少发布前的手工整理，规则可按需开启 |
 

@@ -2,7 +2,8 @@
 
 use egui::{Context, Modal, RichText, Ui};
 
-use crate::app::{Action, AfterDiscard, App, Dialog, InsertTableState};
+use crate::app::{Action, AfterDiscard, App, Dialog, ExportArticleState, InsertTableState};
+use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform, analyze};
 use crate::i18n::{Strings, fill};
 use crate::insert::TableAlign;
 use crate::shortcuts::fill_keys;
@@ -38,6 +39,143 @@ pub fn show(app: &mut App, ctx: &Context, actions: &mut Vec<Action>) {
                 actions.push(Action::InsertTable(state.rows, state.cols, state.align));
             }
         },
+        Dialog::ExportArticle(mut state) => match export_article(app, ctx, &mut state) {
+            ArticleChoice::None => app.dialog = Dialog::ExportArticle(state),
+            ArticleChoice::Cancel => app.dialog = Dialog::None,
+            ArticleChoice::Copy => actions.push(Action::CopyArticleHtml),
+            ArticleChoice::Save => actions.push(Action::SaveArticleHtml),
+        },
+    }
+}
+
+/// 「导出文章 HTML」弹窗的操作结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArticleChoice {
+    None,
+    Cancel,
+    Copy,
+    Save,
+}
+
+fn export_article(app: &App, ctx: &Context, state: &mut ExportArticleState) -> ArticleChoice {
+    let s = app.prefs.language.strings();
+    let mut choice = ArticleChoice::None;
+
+    let response = Modal::new(egui::Id::unique("markview.dialog.export_article")).show(ctx, |ui| {
+        ui.set_max_width(520.0);
+        ui.heading(s.article_title);
+        ui.add_space(8.0);
+
+        ui.label(s.article_platform);
+        ui.horizontal(|ui| {
+            for (platform, label) in [
+                (Platform::WeChat, s.article_platform_wechat),
+                (Platform::Zhihu, s.article_platform_zhihu),
+            ] {
+                if ui
+                    .add(egui::Button::new(label).selected(state.platform == platform))
+                    .clicked()
+                {
+                    state.set_platform(platform);
+                }
+            }
+        });
+
+        ui.add_space(8.0);
+        ui.label(s.article_image_mode);
+        ui.horizontal(|ui| {
+            for (mode, label) in [
+                (ImageMode::KeepPath, s.article_image_keep),
+                (ImageMode::InlineBase64, s.article_image_inline),
+                (ImageMode::PrefixWith, s.article_image_prefix),
+            ] {
+                if ui
+                    .add(egui::Button::new(label).selected(state.image_mode == mode))
+                    .clicked()
+                {
+                    state.image_mode = mode;
+                }
+            }
+        });
+        if state.image_mode == ImageMode::PrefixWith {
+            ui.add(
+                egui::TextEdit::singleline(&mut state.image_prefix)
+                    .hint_text(s.article_image_prefix_hint),
+            );
+        }
+
+        ui.add_space(8.0);
+        ui.label(s.article_math_mode);
+        ui.horizontal(|ui| {
+            for (mode, label) in [
+                (MathMode::Png, s.article_math_png),
+                (MathMode::Svg, s.article_math_svg),
+            ] {
+                if ui
+                    .add(egui::Button::new(label).selected(state.math_mode == mode))
+                    .clicked()
+                {
+                    state.math_mode = mode;
+                }
+            }
+        });
+        ui.checkbox(&mut state.keep_raw_html, s.article_keep_raw_html);
+
+        ui.add_space(10.0);
+        ui.label(RichText::new(s.article_notices).strong());
+        let notices = analyze(
+            &app.doc.text,
+            &state.options(app.doc.dir(), app.prefs.render_math),
+        );
+        if notices.is_empty() {
+            ui.label(RichText::new(s.article_notices_empty).small().weak());
+        } else {
+            for notice in &notices {
+                ui.horizontal(|ui| {
+                    ui.label("·");
+                    ui.label(fill(
+                        notice_text(notice.kind, s),
+                        &[("n", &notice.count.to_string())],
+                    ));
+                });
+            }
+        }
+        ui.label(RichText::new(s.article_preview_hint).small().weak());
+
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if ui.button(s.article_copy).clicked() {
+                choice = ArticleChoice::Copy;
+            }
+            if ui.button(s.article_save).clicked() {
+                choice = ArticleChoice::Save;
+            }
+            if ui.button(s.article_cancel).clicked() {
+                choice = ArticleChoice::Cancel;
+            }
+        });
+    });
+
+    if choice != ArticleChoice::None {
+        return choice;
+    }
+    if response.should_close() {
+        return ArticleChoice::Cancel;
+    }
+    ArticleChoice::None
+}
+
+fn notice_text(kind: NoticeKind, s: &Strings) -> &'static str {
+    match kind {
+        NoticeKind::ExternalLink => s.notice_external_link,
+        NoticeKind::LocalImage => s.notice_local_image,
+        NoticeKind::DataUriImage => s.notice_data_uri_image,
+        NoticeKind::Footnote => s.notice_footnote,
+        NoticeKind::RawHtml => s.notice_raw_html,
+        NoticeKind::Math => s.notice_math,
+        NoticeKind::Mermaid => s.notice_mermaid,
+        NoticeKind::MathFailed => s.notice_math_failed,
+        NoticeKind::MermaidFailed => s.notice_mermaid_failed,
     }
 }
 

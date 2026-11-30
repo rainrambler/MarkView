@@ -56,6 +56,10 @@ cargo run -- 笔记.md           # 直接打开指定文件（也支持把文件
 - 导出为 Word（`.docx`）：生成真正可编辑的文档，不是改了扩展名的 HTML。标题、列表、表格、
   任务列表、脚注、链接都是 Word 原生对象；本地图片、Mermaid 图和公式烘成 PNG 嵌进文件，
   单独拷走也不会丢图。同样跟随「数学公式」开关
+- **导出为文章 HTML**（文件菜单）：一键复制带**内联样式**的 HTML，直接粘进微信公众号 / 知乎
+  编辑器；也可保存为 `.html`。按平台规则处理外链（公众号降级为可见网址）、脚注（内联）、
+  代码块（syntect 内联着色）、公式与 Mermaid（烘成图片），本地图片/内嵌图片等风险项会在
+  弹窗里列出。公众号默认 PNG 公式，知乎默认 SVG
 - 最近打开列表、拖放文件、`markview 文件.md` 命令行传参
 - 未保存改动在关窗 / 换文件前会拦下来确认
 
@@ -150,6 +154,7 @@ assets/           生成出来的图标：AppIcon.ico（Windows）/ AppIcon.icns
 src/
   main.rs          入口：窗口选项、拖放支持、渲染后端选择
   app.rs           应用状态机：Action 队列、主循环、快捷键表
+  beautify.rs      文章美化：平台规则引擎，Markdown -> 内联样式 HTML / 告警清单
   document.rs      文档模型：磁盘 I/O、CRLF/BOM 保真、脏标记
   prefs.rs         偏好设置（serde 持久化到 eframe storage）
   i18n.rs          界面文案表（英文 / 简体中文）
@@ -236,6 +241,10 @@ cargo test
 
 `tests/fixtures/linetest.md` 是手工验收用的样本：每一行的文字里都写着自己应该是第几行，
 打开它（`cargo run -- tests/fixtures/linetest.md`）就能用肉眼确认行号槽和正文对得上。
+
+`tests/fixtures/article-wechat.md` 覆盖外链、本地/网络图片、脚注、表格、任务列表、公式和 Mermaid，
+用来人工验收「导出为文章 HTML」：打开后走文件菜单的导出项，复制并粘进目标平台编辑器，
+对照弹窗里的风险清单检查。
 
 ## 依赖
 

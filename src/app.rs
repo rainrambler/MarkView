@@ -14,6 +14,7 @@ use egui::{Context, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::CodeTheme;
 
+use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform};
 use crate::document::{DocError, Document};
 use crate::docx;
 use crate::fonts;
@@ -64,6 +65,14 @@ pub fn editor_id() -> egui::Id {
     egui::Id::unique("markview.editor.text")
 }
 
+/// 平台名用当前界面语言显示，菜单、文件名后缀、toast 共用一处。
+fn platform_label(platform: Platform, s: &crate::i18n::Strings) -> &'static str {
+    match platform {
+        Platform::WeChat => s.article_platform_wechat,
+        Platform::Zhihu => s.article_platform_zhihu,
+    }
+}
+
 /// 一个待跳转的位置，字符序号（不是字节）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reveal {
@@ -103,6 +112,50 @@ pub enum Dialog {
     },
     /// 「插入表格」弹窗的当前设置，每帧回写，关掉前一直留着。
     InsertTable(InsertTableState),
+    /// 「导出为文章 HTML」弹窗的当前设置。
+    ExportArticle(ExportArticleState),
+}
+
+/// 文章导出弹窗里的选项。平台切换时公式模式跟着换默认值。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportArticleState {
+    pub platform: Platform,
+    pub image_mode: ImageMode,
+    pub image_prefix: String,
+    pub math_mode: MathMode,
+    pub keep_raw_html: bool,
+}
+
+impl Default for ExportArticleState {
+    fn default() -> Self {
+        let platform = Platform::default();
+        Self {
+            platform,
+            image_mode: ImageMode::default(),
+            image_prefix: String::new(),
+            math_mode: platform.default_math_mode(),
+            keep_raw_html: false,
+        }
+    }
+}
+
+impl ExportArticleState {
+    pub fn set_platform(&mut self, platform: Platform) {
+        self.platform = platform;
+        self.math_mode = platform.default_math_mode();
+    }
+
+    pub fn options(&self, base_dir: Option<PathBuf>, render_math: bool) -> ArticleExportOptions {
+        ArticleExportOptions {
+            platform: self.platform,
+            image_mode: self.image_mode,
+            image_prefix: self.image_prefix.clone(),
+            math_mode: self.math_mode,
+            keep_raw_html: self.keep_raw_html,
+            render_math,
+            base_dir,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +187,12 @@ pub enum Action {
     SaveAndProceed(AfterDiscard),
     ExportHtml,
     ExportDocx,
+    /// 打开「导出为文章 HTML」弹窗。
+    ExportArticleHtml,
+    /// 把当前选项生成的 HTML 写进剪贴板（html flavor + 纯文本 alt）。
+    CopyArticleHtml,
+    /// 保存成 `.html` 文件。
+    SaveArticleHtml,
     Quit,
 
     // 「已确认放弃修改」之后强制执行，不再问第二遍
@@ -577,6 +636,96 @@ impl App {
         }
     }
 
+    /// 文章导出弹窗里的选项，补上当前文档目录和「数学公式」开关。
+    fn article_options(&self) -> ArticleExportOptions {
+        let state = match &self.dialog {
+            Dialog::ExportArticle(state) => state.clone(),
+            _ => ExportArticleState::default(),
+        };
+        state.options(self.doc.dir(), self.prefs.render_math)
+    }
+
+    /// 把文章 HTML 写进剪贴板：HTML flavor 给编辑器，纯文本 alternative 兜底。
+    fn copy_article_html(&mut self, ctx: &Context) {
+        let s = self.prefs.language.strings();
+        let opts = self.article_options();
+        let platform = opts.platform;
+        let article = crate::beautify::to_article_html(&self.doc.text, &opts);
+
+        let note = if article.notices.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " {}",
+                fill(
+                    s.article_notice_count,
+                    &[("n", &article.notices.len().to_string())]
+                )
+            )
+        };
+        let message = fill(
+            s.toast_article_copied,
+            &[
+                ("platform", platform_label(platform, s)),
+                ("note", &note),
+            ],
+        );
+
+        let copied = arboard::Clipboard::new().and_then(|mut clip| {
+            clip.set_html(article.html.clone(), Some(article.plain.clone()))
+        });
+        match copied {
+            Ok(()) => {
+                self.dialog = Dialog::None;
+                self.set_toast_info(message);
+            }
+            Err(_) => {
+                // 剪贴板可能被别的进程占着：至少把纯文本放进去，并说明怎么办
+                ctx.copy_text(article.plain);
+                self.set_toast_error(s.toast_clipboard_failed);
+            }
+        }
+    }
+
+    /// 保存成 `.html`。HTML 只在用户选好路径之后才渲染，取消不花 rendering 的钱。
+    fn save_article_html(&mut self) {
+        let s = self.prefs.language.strings();
+        let opts = self.article_options();
+        let stem = self
+            .doc
+            .path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| s.untitled_stem.to_owned());
+        let suffix = platform_label(opts.platform, s);
+
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(s.dialog_export_title)
+            .add_filter(s.filter_html, &["html", "htm"])
+            .set_file_name(format!("{stem}-{suffix}.html"));
+        if let Some(dir) = self.prefs.last_dir.clone() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(path) = dialog.save_file() else {
+            return;
+        };
+
+        let article = crate::beautify::to_article_html(&self.doc.text, &opts);
+        match std::fs::write(&path, article.html.as_bytes()) {
+            Ok(()) => {
+                if let Some(dir) = path.parent() {
+                    self.prefs.last_dir = Some(dir.to_path_buf());
+                }
+                self.dialog = Dialog::None;
+                self.set_toast_info(fill(s.toast_exported, &[("path", &path.display().to_string())]));
+            }
+            Err(err) => {
+                self.set_toast_error(fill(s.toast_export_failed, &[("err", &err.to_string())]))
+            }
+        }
+    }
+
     /// 有未保存改动时先弹确认框；返回 true 表示可以立刻继续。
     fn guard(&mut self, then: AfterDiscard) -> bool {
         if !self.doc.dirty || self.bypass_guard {
@@ -622,6 +771,11 @@ impl App {
                 }
                 Action::ExportHtml => self.export_html(),
                 Action::ExportDocx => self.export_docx(),
+                Action::ExportArticleHtml => {
+                    self.dialog = Dialog::ExportArticle(ExportArticleState::default());
+                }
+                Action::CopyArticleHtml => self.copy_article_html(&ctx),
+                Action::SaveArticleHtml => self.save_article_html(),
                 Action::Quit => {
                     if self.guard(AfterDiscard::Quit) {
                         self.bypass_guard = true;
