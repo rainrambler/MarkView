@@ -1,6 +1,6 @@
 //! 顶部菜单栏。所有条目都只是往 `actions` 里塞意图，真正的执行在 `app` 层。
 
-use egui::containers::menu::MenuButton;
+use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{KeyboardShortcut, MenuBar, Ui};
 
 use crate::app::{Action, App};
@@ -43,9 +43,12 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 }
                 ui.separator();
 
-                // 最近打开（列表为空时整项置灰）
+                // 最近打开（列表为空时整项置灰）。
+                // 必须是 SubMenuButton：MenuButton 是给顶层菜单栏用的，
+                // 在菜单里点它会触发父菜单的 CloseOnClick，整个 File 菜单直接关掉，
+                // 子菜单永远出不来。
                 ui.add_enabled_ui(!prefs.recent.is_empty(), |ui| {
-                    MenuButton::new(s.item_recent).ui(ui, |ui| {
+                    SubMenuButton::new(s.item_recent).ui(ui, |ui| {
                         // clone 一份，免得边遍历边给 actions 塞东西时借用冲突
                         for path in prefs.recent.clone() {
                             let label = path
@@ -116,6 +119,16 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 }
                 if item(ui, s.item_prev_match, &key(keys::FIND_PREV)) {
                     actions.push(Action::FindStep(-1));
+                }
+            });
+
+            // ---------------------------------------------------------- 插入
+            MenuButton::new(s.menu_insert).ui(ui, |ui| {
+                if item(ui, s.item_insert_table, &key(keys::INSERT_TABLE)) {
+                    actions.push(Action::OpenInsertTable);
+                }
+                if item(ui, s.item_insert_image, &key(keys::INSERT_IMAGE)) {
+                    actions.push(Action::InsertImage);
                 }
             });
 

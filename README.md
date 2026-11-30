@@ -22,6 +22,10 @@ cargo run -- notes.md            # open a file (or just drag one into the window
 - An accent bar in the gutter marks the current line.
 - Undo / redo (⌘Z / ⌘⇧Z).
 - One-shot formatting: bold, italic, strikethrough, inline code, link, list, blockquote, headings.
+- Insert a table with a chosen size and alignment; the block is separated from surrounding text
+  and the first header cell is selected for typing.
+- Insert a local image as a path relative to the document (falling back to an absolute `file://`
+  URI when needed); a selection becomes the image's alt text.
 - Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches.
 
 **Preview**
@@ -74,6 +78,7 @@ On macOS these use ⌘; elsewhere `Command` maps to Ctrl.
 | ⌘K / ⌘⇧C | Link / Inline code |
 | ⌘⇧U / ⌘⇧P | Bullet list / Blockquote |
 | ⌘⌥1 / ⌘⌥2 / ⌘⌥3 | Heading 1 / 2 / 3 |
+| ⌘⌥T / ⌘⌥I | Insert table / image |
 | ⌘F | Open the find bar |
 | ⌘G / ⌘⇧G | Next / previous match |
 

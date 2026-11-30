@@ -2,8 +2,9 @@
 
 use egui::{Context, Modal, RichText, Ui};
 
-use crate::app::{Action, AfterDiscard, App, Dialog};
+use crate::app::{Action, AfterDiscard, App, Dialog, InsertTableState};
 use crate::i18n::{Strings, fill};
+use crate::insert::TableAlign;
 use crate::shortcuts::fill_keys;
 
 pub fn show(app: &mut App, ctx: &Context, actions: &mut Vec<Action>) {
@@ -29,7 +30,85 @@ pub fn show(app: &mut App, ctx: &Context, actions: &mut Vec<Action>) {
                 actions.push(then.force_action());
             }
         },
+        Dialog::InsertTable(mut state) => match insert_table(app, ctx, &mut state) {
+            TableChoice::None => app.dialog = Dialog::InsertTable(state),
+            TableChoice::Cancel => app.dialog = Dialog::None,
+            TableChoice::Insert => {
+                app.dialog = Dialog::None;
+                actions.push(Action::InsertTable(state.rows, state.cols, state.align));
+            }
+        },
     }
+}
+
+/// 「插入表格」弹窗的操作结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TableChoice {
+    None,
+    Cancel,
+    Insert,
+}
+
+fn insert_table(app: &App, ctx: &Context, state: &mut InsertTableState) -> TableChoice {
+    let s = app.prefs.language.strings();
+    let mut choice = TableChoice::None;
+
+    let response = Modal::new(egui::Id::unique("markview.dialog.insert_table")).show(ctx, |ui| {
+        ui.set_max_width(430.0);
+        ui.heading(s.insert_table_title);
+        ui.add_space(8.0);
+
+        ui.horizontal(|ui| {
+            ui.label(s.insert_table_rows);
+            ui.add(egui::DragValue::new(&mut state.rows).range(1..=crate::insert::MAX_DIM));
+            ui.add_space(12.0);
+            ui.label(s.insert_table_cols);
+            ui.add(egui::DragValue::new(&mut state.cols).range(1..=crate::insert::MAX_DIM));
+        });
+
+        ui.horizontal(|ui| {
+            ui.label(s.insert_table_align);
+            for (align, label) in [
+                (TableAlign::Left, s.insert_table_align_left),
+                (TableAlign::Center, s.insert_table_align_center),
+                (TableAlign::Right, s.insert_table_align_right),
+            ] {
+                if ui
+                    .add(egui::Button::new(label).selected(state.align == align))
+                    .clicked()
+                {
+                    state.align = align;
+                }
+            }
+        });
+
+        ui.add_space(10.0);
+        let (markdown, _) = crate::insert::table(
+            state.rows,
+            state.cols,
+            state.align,
+            s.insert_table_header_prefix,
+        );
+        ui.label(RichText::new(markdown.trim_end()).monospace().small());
+
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            if ui.button(s.insert_table_insert).clicked() {
+                choice = TableChoice::Insert;
+            }
+            if ui.button(s.insert_table_cancel).clicked() {
+                choice = TableChoice::Cancel;
+            }
+        });
+    });
+
+    if choice != TableChoice::None {
+        return choice;
+    }
+    if response.should_close() {
+        return TableChoice::Cancel;
+    }
+    TableChoice::None
 }
 
 /// `Modal::show` 返回是否应该关闭（点背景、按 Esc、或点了关闭按钮）。

@@ -18,6 +18,7 @@ use crate::document::{DocError, Document};
 use crate::docx;
 use crate::fonts;
 use crate::i18n::{Language, fill};
+use crate::insert::TableAlign;
 use crate::markdown::{self, Heading, Stats, byte_to_char};
 use crate::math;
 use crate::mermaid;
@@ -100,6 +101,25 @@ pub enum Dialog {
     Discard {
         then: AfterDiscard,
     },
+    /// 「插入表格」弹窗的当前设置，每帧回写，关掉前一直留着。
+    InsertTable(InsertTableState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsertTableState {
+    pub rows: usize,
+    pub cols: usize,
+    pub align: TableAlign,
+}
+
+impl Default for InsertTableState {
+    fn default() -> Self {
+        Self {
+            rows: 3,
+            cols: 3,
+            align: TableAlign::Left,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +164,10 @@ pub enum Action {
     WrapSelection(&'static str, &'static str),
     ToggleLinePrefix(&'static str),
     SetHeading(u8),
+
+    OpenInsertTable,
+    InsertTable(usize, usize, TableAlign),
+    InsertImage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,6 +430,34 @@ impl App {
         }
     }
 
+    /// 选一张本地图片，写成 Markdown 图片语法插到光标处。
+    ///
+    /// 图片文件本身不会被复制 —— 链接优先写成相对文档目录的路径，这样连同文档
+    /// 一起搬走时图还在。文档未保存时以当前目录为基准（和预览的回退规则一致）。
+    fn insert_image(&mut self, ctx: &Context) {
+        let s = self.prefs.language.strings();
+        let mut dialog = rfd::FileDialog::new()
+            .set_title(s.dialog_insert_image_title)
+            .add_filter(s.filter_images, crate::insert::IMAGE_EXTENSIONS);
+        if let Some(dir) = self.prefs.last_dir.clone() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(path) = dialog.pick_file() else {
+            return;
+        };
+        if let Some(dir) = path.parent() {
+            self.prefs.last_dir = Some(dir.to_path_buf());
+        }
+
+        // 未保存的文档没有目录，退回当前目录，和预览的回退规则保持一致
+        let base = self.doc.dir().or_else(|| std::env::current_dir().ok());
+        ui::editor::insert_image(ctx, self, &path, base.as_deref());
+        self.set_toast_info(fill(
+            s.toast_image_inserted,
+            &[("path", &path.display().to_string())],
+        ));
+    }
+
     pub fn save(&mut self, force_dialog: bool) {
         let s = self.prefs.language.strings();
         if force_dialog || self.doc.path.is_none() {
@@ -622,6 +674,17 @@ impl App {
                     ui::editor::toggle_line_prefix(ctx, self, prefix);
                 }
                 Action::SetHeading(level) => ui::editor::set_heading(ctx, self, level),
+
+                Action::OpenInsertTable => {
+                    self.dialog = Dialog::InsertTable(InsertTableState::default());
+                }
+                Action::InsertTable(rows, cols, align) => {
+                    let s = self.prefs.language.strings();
+                    let (markdown, first_cell) =
+                        crate::insert::table(rows, cols, align, s.insert_table_header_prefix);
+                    ui::editor::insert_table(ctx, self, &markdown, first_cell);
+                }
+                Action::InsertImage => self.insert_image(ctx),
             }
         }
     }
@@ -933,6 +996,8 @@ static SHORTCUTS: &[(KeyboardShortcut, Action)] = &[
     (keys::HEADING1, Action::SetHeading(1)),
     (keys::HEADING2, Action::SetHeading(2)),
     (keys::HEADING3, Action::SetHeading(3)),
+    (keys::INSERT_TABLE, Action::OpenInsertTable),
+    (keys::INSERT_IMAGE, Action::InsertImage),
 ];
 
 #[cfg(test)]
@@ -977,5 +1042,135 @@ mod tests {
         for available in [0.0, 100.0, 530.0, 1050.0, 4000.0] {
             assert!(editor_default_size(available) >= editor_min_size(available));
         }
+    }
+
+    /// 回归测试：菜单里的子菜单必须用 `SubMenuButton`。
+    ///
+    /// 曾经这里用的是给顶层菜单栏用的 `MenuButton`：点一下「Open Recent」会触发父菜单的
+    /// CloseOnClick，整个 File 菜单直接关掉，最近文件列表根本出不来。这里用真实指针
+    /// 事件走一遍菜单 → 子菜单 → 文件项，钉住这条链路。
+    #[test]
+    fn open_recent_submenu_sends_open_path() {
+        use egui::{Event, PointerButton, RawInput};
+
+        fn text_rect(shapes: &[egui::epaint::ClippedShape], needle: &str) -> Option<egui::Rect> {
+            fn walk(shape: &egui::epaint::Shape, needle: &str, out: &mut Vec<egui::Rect>) {
+                match shape {
+                    egui::epaint::Shape::Text(text) if text.galley.job.text.contains(needle) => {
+                        out.push(egui::Rect::from_min_size(text.pos, text.galley.size()));
+                    }
+                    egui::epaint::Shape::Vec(shapes) => {
+                        for shape in shapes {
+                            walk(shape, needle, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut found = Vec::new();
+            for clipped in shapes {
+                walk(&clipped.shape, needle, &mut found);
+            }
+            found.into_iter().next()
+        }
+
+        fn pointer(pos: egui::Pos2, pressed: bool) -> RawInput {
+            let mut events = Vec::new();
+            if pressed {
+                events.push(Event::PointerMoved(pos));
+            }
+            events.push(Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            RawInput {
+                events,
+                ..Default::default()
+            }
+        }
+
+        fn click(
+            screen: egui::Rect,
+            pos: egui::Pos2,
+            draw: &mut impl FnMut(RawInput) -> Vec<egui::epaint::ClippedShape>,
+        ) -> Vec<egui::epaint::ClippedShape> {
+            let mut down = pointer(pos, true);
+            down.screen_rect = Some(screen);
+            let _ = draw(down);
+            let mut up = pointer(pos, false);
+            up.screen_rect = Some(screen);
+            let _ = draw(up);
+            // Popup / SubMenu 的 open 状态在帧末才写入，下一帧才画得出来
+            draw(RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            })
+        }
+
+        let ctx = Context::default();
+        let file = std::env::temp_dir().join(format!("markview-recent-{}.md", std::process::id()));
+        std::fs::write(&file, "hello").expect("临时文件应当写成功");
+
+        let mut app = App {
+            doc: Document::untitled(),
+            prefs: Preferences {
+                recent: vec![file.clone()],
+                ..Default::default()
+            },
+            cache: CommonMarkCache::default(),
+            mermaid: mermaid::MermaidCache::default(),
+            math: Rc::new(RefCell::new(math::MathCache::default())),
+            code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
+            dialog: Dialog::None,
+            find: FindState::default(),
+            headings: Vec::new(),
+            stats: Stats::default(),
+            cursor_line: 0,
+            cursor_col: 0,
+            text_version: 1,
+            derived_version: 0,
+            toast: None,
+            focus_editor: false,
+            reveal: None,
+            bypass_guard: false,
+            last_title: None,
+            font_path: None,
+            screenshot: None,
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        let idle = || RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let mut actions: Vec<Action> = Vec::new();
+        let mut draw = |input: RawInput| {
+            let mut out = ctx.run_ui(input, |ui| {
+                crate::ui::menu::show(&mut app, ui, &mut actions)
+            });
+            out.textures_delta.clear();
+            out.shapes
+        };
+        let shapes = draw(idle());
+        let file_btn = text_rect(&shapes, "File").expect("File 菜单按钮");
+        let shapes = click(screen, file_btn.center(), &mut draw);
+        let recent = text_rect(&shapes, "Open Recent").expect("Open Recent 菜单项");
+        let shapes = click(screen, recent.center(), &mut draw);
+        assert!(
+            text_rect(&shapes, "Clear list").is_some(),
+            "点「Open Recent」应当展开子菜单，而不是关掉整个菜单"
+        );
+
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let item = text_rect(&shapes, &name).expect("最近文件菜单项");
+        let _ = click(screen, item.center(), &mut draw);
+        assert!(
+            actions
+                .iter()
+                .any(|action| matches!(action, Action::OpenPath(path) if path == &file)),
+            "点击最近文件后应当发出 OpenPath：{actions:?}"
+        );
+        let _ = std::fs::remove_file(&file);
     }
 }

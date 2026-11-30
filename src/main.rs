@@ -36,12 +36,14 @@ mod docx;
 mod document;
 mod fonts;
 mod i18n;
+mod insert;
 mod markdown;
 mod math;
 mod mermaid;
 mod prefs;
 mod shortcuts;
 mod ui;
+mod uri;
 
 use app::{APP_NAME, App};
 

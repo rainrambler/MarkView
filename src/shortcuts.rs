@@ -72,6 +72,10 @@ pub mod keys {
         KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::ALT), Key::Num2);
     pub const HEADING3: KeyboardShortcut =
         KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::ALT), Key::Num3);
+    pub const INSERT_TABLE: KeyboardShortcut =
+        KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::ALT), Key::T);
+    pub const INSERT_IMAGE: KeyboardShortcut =
+        KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::ALT), Key::I);
 
     /// 撤销 / 重做由 `TextEdit` 自己处理，我们不去消费这个按键，
     /// 但菜单和速查表要显示它的标签，所以照样定义一份。
@@ -117,6 +121,8 @@ static PLACEHOLDERS: &[(&str, KeyboardShortcut)] = &[
     ("heading1", keys::HEADING1),
     ("heading2", keys::HEADING2),
     ("heading3", keys::HEADING3),
+    ("insert_table", keys::INSERT_TABLE),
+    ("insert_image", keys::INSERT_IMAGE),
     // TextEdit 自带，我们只负责显示标签
     ("undo", keys::UNDO),
     ("redo", keys::REDO),

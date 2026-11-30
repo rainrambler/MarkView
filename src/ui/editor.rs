@@ -5,6 +5,8 @@
 //! galley 的偏移）和 `ends_with_newline`。于是"第 N 个逻辑行画在哪个 y"是可以
 //! 精确算出来的 —— 即使这一行因为太长被软换行成了好几屏行，编号也不会错位。
 
+use std::path::Path;
+
 use egui::text::{CCursor, CCursorRange};
 use egui::widgets::text_edit::{TextEditOutput, TextEditState};
 use egui::{
@@ -13,6 +15,8 @@ use egui::{
 };
 
 use crate::app::{Action, App, editor_id};
+use crate::insert;
+use crate::markdown::byte_to_char;
 use crate::shortcuts::fill_keys;
 
 /// 行号与右边界之间的距离。
@@ -494,6 +498,46 @@ pub fn set_heading(ctx: &Context, app: &mut App, level: u8) {
     let at_end = line_start_chars + new_line.chars().count();
 
     apply(app, ctx, out, (at_end, at_end));
+}
+
+/// 插入一张表格：块前后自动留空行，插完选中第一个表头单元格。
+pub fn insert_table(ctx: &Context, app: &mut App, markdown: &str, first_cell: (usize, usize)) {
+    let (lo, hi) = selection(ctx).unwrap_or((0, 0));
+    let text = &app.doc.text;
+    let start = char_to_byte(text, lo);
+    let end = char_to_byte(text, hi);
+
+    let (new_text, block_start) = insert::insert_block_at(text, start, end, markdown);
+    let a = byte_to_char(&new_text, block_start + first_cell.0);
+    let b = byte_to_char(&new_text, block_start + first_cell.1);
+    apply(app, ctx, new_text, (a, b));
+}
+
+/// 插入一张本地图片。
+///
+/// 光标有选区时拿选区当图片描述（`![选中文字](路径)`），插入后选中描述文字；
+/// 没有选区则用占位文字，用户可以直接改。路径写法见 [`crate::uri::image_destination`]。
+pub fn insert_image(ctx: &Context, app: &mut App, path: &Path, base_dir: Option<&Path>) {
+    let (lo, hi) = selection(ctx).unwrap_or((0, 0));
+    let text = &app.doc.text;
+    let start = char_to_byte(text, lo);
+    let end = char_to_byte(text, hi);
+
+    let alt = insert::sanitize_alt(&text[start..end]);
+    let alt = if alt.is_empty() {
+        app.prefs
+            .language
+            .strings()
+            .insert_image_alt_placeholder
+            .to_owned()
+    } else {
+        alt
+    };
+    let dest = crate::uri::image_destination(path, base_dir);
+
+    let (new_text, (a, b)) = insert::insert_image_at(text, start, end, &alt, &dest);
+    let selection = (byte_to_char(&new_text, a), byte_to_char(&new_text, b));
+    apply(app, ctx, new_text, selection);
 }
 
 #[cfg(test)]
