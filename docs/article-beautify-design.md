@@ -1,6 +1,6 @@
 # MarkView 文章美化功能设计（微信公众号 / 知乎）
 
-> 状态：设计稿，待评审 · 日期：2026-11-30
+> 状态：设计冻结（评审结论已落实） · 日期：2026-11-30
 > 交付范围：**仅设计文档**，不含实现代码。
 
 ---
@@ -119,7 +119,7 @@ pub enum Platform { WeChat, Zhihu }
 pub struct ArticleExportOptions {
     pub platform: Platform,
     pub image_mode: ImageMode,   // KeepPath | InlineBase64 | PrefixWith(url)
-    pub math_mode: MathMode,     // Svg | Png   （公众号默认 Png）
+    pub math_mode: MathMode,     // Svg | Png   （默认随平台：公众号 Png / 知乎 Svg，评审已确认）
     pub keep_raw_html: bool,     // 默认 false：原样 HTML 一律丢弃
     pub link_style: LinkStyle,   // 公众号默认 ShowUrl；知乎默认 KeepHref
 }
@@ -151,10 +151,10 @@ pub struct Notice {
 
 ### 4.1 入口与交互
 
-- **菜单**：`文件 → 导出为文章 HTML…`（新菜单项，无默认快捷键，避免与现有 ⌘E 冲突；可在后续补 `⌘⇧H`）。
+- **菜单**：`文件 → 导出为文章 HTML…`（新菜单项；**不配快捷键**，避免与现有 ⌘E 等冲突——评审已确认）。
 - 打开 `Dialog::ExportArticle` Modal，内容自上而下：
   1. 平台切换：`公众号 / 知乎`（分段按钮）；
-  2. 选项：图片策略下拉、公式模式下拉、"保留原始 HTML"勾选；
+  2. 选项：图片策略下拉、公式模式下拉（**默认随平台：公众号 `Png` / 知乎 `Svg`**）、"保留原始 HTML"勾选；
   3. **规则命中清单**：展示 `Vec<Notice>`，例如"检测到 2 张本地图片——公众号会丢弃，请先上传"；
   4. 近似预览：用 `egui_commonmark` 渲染正文并套用对应阅读主题（见第 5 节），注明"仅近似，最终以平台编辑器为准"；
   5. 按钮：`复制到剪贴板`、`保存为 .html`、`取消`。
@@ -203,6 +203,7 @@ pub struct Notice {
 | 内容栏宽 | 677px | 690px |
 
 token 定义成 `pub struct StyleTokens` 的常量实例；能力 B 预览主题读同一份 token，保证"预览 ≈ 导出"。
+**P0/P1 不开放自定义 token**（评审已确认）：用户只能选平台，样式由平台默认值收敛；自定义样式留待后续评估。
 
 ### 4.4 图片与外链策略（风险最大的部分）
 
@@ -313,7 +314,7 @@ ui.scope(|ui| {
   app.touch();
   app.focus_editor = true;
   ```
-- 撤销：现有格式化操作（加粗等）也是直接改 `doc.text`，与 egui TextEdit 内置撤销栈的关系一致；若评审要求"改写可撤销"，需要单独在 `TextEditState` 里提交一次编辑（列为待定项，不阻塞 P2）。
+- 撤销：**不做可撤销**（评审已确认）。现有格式化操作（加粗等）也是直接改 `doc.text`，行为一致；因此不做 `TextEditState` 层的提交逻辑，改写前用 Modal 的 diff 预览让用户确认。
 
 ### 6.2 改写规则
 
@@ -377,7 +378,7 @@ ui.scope(|ui| {
 | `src/ui/preview.rs` | 用 `ui.scope` + token 覆盖样式；限制栏宽 |
 | `src/prefs.rs` | `article_theme` + `ArticleExportOptions`（serde default） |
 | `src/i18n.rs` | 中英双语文案（条目数一致性测试会自动校验） |
-| `src/shortcuts.rs` | 如需快捷键，新增常量；默认不加以免冲突 |
+| `src/shortcuts.rs` | **不改**（评审确认不配快捷键） |
 | `Cargo.toml` | `arboard = "3.7"`、`syntect = { version = "5.3", features = ["html"] }` |
 | `README.zh-CN.md` / `README.md` | 功能与快捷键表格更新 |
 | `tests/fixtures/` | 新增 `article-wechat.md`（含外链/图片/脚注/公式/mermaid/表格）做人工验收 |
@@ -427,7 +428,7 @@ ui.scope(|ui| {
 | SVG 公式 / mermaid 被清洗 | 默认 PNG；PNG 也是 `data:` URI，因此同样受图片风险约束 → 清单里单列 |
 | 预览主题段距/行高受限 | 明确写成限制，不夸大；需要精确排版走源码改写 + HTML 导出 |
 | 源码改写可能改变语义 | 激进项默认关闭；围栏/行内代码/URL 受保护；改写前给 diff 预览 |
-| 直接改 `doc.text` 可能不进 TextEdit 撤销栈 | 与现有格式化操作行为一致；如需可撤销列为后续项 |
+| 直接改 `doc.text` 可能不进 TextEdit 撤销栈 | 评审确认不做可撤销；与现有格式化操作行为一致，靠改写前的 diff 预览降低误操作风险 |
 
 ---
 
@@ -443,9 +444,13 @@ ui.scope(|ui| {
 
 ---
 
-## 11. 评审待定项
+## 11. 评审结论（已确认）
 
-1. 是否需要给 `导出 / 适配` 配快捷键？倾向于**不加**，避免与 ⌘E 等冲突。
-2. 源码改写是否必须可撤销？若必须，需要在 `TextEditState` 层补提交逻辑（工作量约半天）。
-3. 是否开放"自定义样式 token"给用户？倾向 P0/P1 不开放，先用平台默认值收敛体验。
-4. `MathMode` 的默认值：公众号 `Png`、知乎 `Svg`，是否接受？
+| 议题 | 结论 | 落实位置 |
+| --- | --- | --- |
+| 给 `导出 / 适配` 配快捷键 | **不配** | §4.1、§7（`shortcuts.rs` 不改） |
+| 源码改写可撤销 | **不做**；不做 `TextEditState` 提交逻辑，靠 Modal diff 预览防误操作 | §6.1、§9 |
+| 开放自定义样式 token | **P0/P1 不开放**；只用平台默认值，自定义留待后续 | §4.3 |
+| `MathMode` 默认值 | 公众号 **`Png`**、知乎 **`Svg`** | §3.4、§4.1、§4.2 |
+
+无剩余待定项，设计冻结，可进入实现排期。
