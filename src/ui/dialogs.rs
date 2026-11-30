@@ -2,8 +2,10 @@
 
 use egui::{Context, Modal, RichText, Ui};
 
-use crate::app::{Action, AfterDiscard, App, Dialog, ExportArticleState, InsertTableState};
-use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform, analyze};
+use crate::app::{
+    Action, AfterDiscard, App, AdaptSourceState, Dialog, ExportArticleState, InsertTableState,
+};
+use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform, analyze, rewrite_source};
 use crate::i18n::{Strings, fill};
 use crate::insert::TableAlign;
 use crate::shortcuts::fill_keys;
@@ -45,7 +47,107 @@ pub fn show(app: &mut App, ctx: &Context, actions: &mut Vec<Action>) {
             ArticleChoice::Copy => actions.push(Action::CopyArticleHtml),
             ArticleChoice::Save => actions.push(Action::SaveArticleHtml),
         },
+        Dialog::AdaptSource(mut state) => match adapt_source(app, ctx, &mut state) {
+            AdaptChoice::None => app.dialog = Dialog::AdaptSource(state),
+            AdaptChoice::Cancel => app.dialog = Dialog::None,
+            AdaptChoice::Apply => actions.push(Action::AdaptSource),
+        },
     }
+}
+
+/// 「适配源码」弹窗的操作结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdaptChoice {
+    None,
+    Cancel,
+    Apply,
+}
+
+fn adapt_source(app: &App, ctx: &Context, state: &mut AdaptSourceState) -> AdaptChoice {
+    let s = app.prefs.language.strings();
+    let platform = state.options.platform;
+    let platform_label = match platform {
+        Platform::WeChat => s.article_platform_wechat,
+        Platform::Zhihu => s.article_platform_zhihu,
+    };
+    let result = rewrite_source(&app.doc.text, &state.options);
+    let mut choice = AdaptChoice::None;
+
+    let response = Modal::new(egui::Id::unique("markview.dialog.adapt_source")).show(ctx, |ui| {
+        ui.set_max_width(560.0);
+        ui.heading(fill(s.adapt_title, &[("platform", platform_label)]));
+        ui.add_space(8.0);
+
+        ui.label(RichText::new(s.adapt_options).strong());
+        ui.checkbox(
+            &mut state.options.normalize_blank_lines,
+            s.adapt_normalize,
+        );
+        ui.checkbox(&mut state.options.inline_footnotes, s.adapt_inline_footnotes);
+        ui.checkbox(&mut state.options.highlight_to_strong, s.adapt_highlight);
+        if platform == Platform::WeChat {
+            ui.checkbox(&mut state.options.inline_links, s.adapt_inline_links);
+            ui.checkbox(&mut state.options.downgrade_alerts, s.adapt_alert);
+            ui.checkbox(&mut state.options.demote_h1, s.adapt_demote_h1);
+        }
+
+        ui.add_space(10.0);
+        ui.label(RichText::new(fill(
+            s.adapt_changes,
+            &[("n", &result.changes.to_string())],
+        )).strong());
+
+        if !result.notices.is_empty() {
+            ui.label(RichText::new(s.article_notices).strong());
+            for notice in &result.notices {
+                ui.horizontal(|ui| {
+                    ui.label("·");
+                    ui.label(fill(
+                        notice_text(notice.kind, s),
+                        &[("n", &notice.count.to_string())],
+                    ));
+                });
+            }
+        }
+
+        if !result.samples.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new(s.adapt_preview_title).strong());
+            for sample in &result.samples {
+                ui.label(RichText::new(clip(&sample.before, 90)).small().weak());
+                ui.label(RichText::new(format!("→ {}", clip(&sample.after, 90))).small());
+            }
+        } else if result.changes == 0 {
+            ui.label(RichText::new(s.adapt_no_changes).small().weak());
+        }
+
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if ui.button(s.adapt_apply).clicked() {
+                choice = AdaptChoice::Apply;
+            }
+            if ui.button(s.article_cancel).clicked() {
+                choice = AdaptChoice::Cancel;
+            }
+        });
+    });
+
+    if choice != AdaptChoice::None {
+        return choice;
+    }
+    if response.should_close() {
+        return AdaptChoice::Cancel;
+    }
+    AdaptChoice::None
+}
+
+/// 变更预览里把长行截短，避免弹窗被一条超长链接撑爆。
+fn clip(text: &str, max_chars: usize) -> String {
+    let mut out: String = text.chars().take(max_chars).collect();
+    if text.chars().count() > max_chars {
+        out.push('…');
+    }
+    out
 }
 
 /// 「导出文章 HTML」弹窗的操作结果。

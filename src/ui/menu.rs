@@ -4,8 +4,9 @@ use egui::containers::menu::{MenuButton, SubMenuButton};
 use egui::{KeyboardShortcut, MenuBar, Ui};
 
 use crate::app::{Action, App};
+use crate::beautify::Platform;
 use crate::i18n::{Language, fill};
-use crate::prefs::ViewMode;
+use crate::prefs::{ArticleTheme, ViewMode};
 use crate::shortcuts::{self, keys};
 
 pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
@@ -114,6 +115,13 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                     actions.push(Action::SetHeading(3));
                 }
                 ui.separator();
+                if item(ui, s.item_adapt_wechat, "") {
+                    actions.push(Action::OpenAdaptSource(Platform::WeChat));
+                }
+                if item(ui, s.item_adapt_zhihu, "") {
+                    actions.push(Action::OpenAdaptSource(Platform::Zhihu));
+                }
+                ui.separator();
                 if item(ui, s.item_find, &key(keys::FIND)) {
                     actions.push(Action::OpenFind);
                 }
@@ -154,6 +162,20 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                         actions.push(Action::SetView(mode));
                     }
                 }
+                ui.separator();
+
+                // 阅读主题：必须是 SubMenuButton，否则点一下就把整个 View 菜单关掉
+                // （和 File → Open Recent 同一个坑）。
+                SubMenuButton::new(s.article_reading_theme).ui(ui, |ui| {
+                    for theme in ArticleTheme::ALL {
+                        if ui
+                            .add(egui::Button::new(theme.label(s)).selected(prefs.article_theme == theme))
+                            .clicked()
+                        {
+                            actions.push(Action::SetArticleTheme(theme));
+                        }
+                    }
+                });
                 ui.separator();
 
                 if ui

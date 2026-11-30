@@ -10,17 +10,67 @@
 //! 渲染的从来不是 `doc.text` 本身，而是 [`RenderSource`] 造的一份副本：它把围栏语言
 //! 标签换成高亮器认得的写法（见那里的注释），渲染完再还原回原文。
 
-use egui::{ScrollArea, Ui};
+use egui::{FontId, Margin, ScrollArea, TextStyle, Ui};
 use egui_commonmark::CommonMarkViewer;
 
 use crate::app::{Action, App};
+use crate::beautify::{self, Platform};
 use crate::i18n::fill;
 use crate::math;
 use crate::mermaid::{self, Segment};
+use crate::prefs::ArticleTheme;
 use crate::uri::base_uri;
 
 /// 预览内容左右各留多少内边距，图片最大宽度据此计算。
 const PAD_X: f32 = 28.0;
+
+/// 文章阅读主题落到 egui 上的那几个值。
+///
+/// `egui_commonmark 0.26` 没有主题 API，但它的后端按 `TextStyle::Heading` 与
+/// `[Body]` 两端值插值出 H1–H6 的字号，代码块底色读 `Visuals::code_bg_color`，
+/// 所以只要覆盖这四处就能把预览调成目标平台的观感。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PreviewStyle {
+    body_px: f32,
+    heading_px: f32,
+    fg: egui::Color32,
+    muted: egui::Color32,
+    code_bg: egui::Color32,
+    /// 阅读栏宽，超过就居中收窄。
+    column_px: f32,
+}
+
+/// `Default` 表示完全沿用现有预览样式。
+fn preview_style(theme: ArticleTheme, dark: bool) -> Option<PreviewStyle> {
+    let platform = match theme {
+        ArticleTheme::Default => return None,
+        ArticleTheme::WeChat => Platform::WeChat,
+        ArticleTheme::Zhihu => Platform::Zhihu,
+    };
+    let t = platform.tokens();
+    Some(PreviewStyle {
+        body_px: t.body_px as f32,
+        heading_px: t.heading_px as f32,
+        fg: beautify::hex_color(if dark { t.fg_dark } else { t.fg }),
+        muted: beautify::hex_color(if dark { t.muted_dark } else { t.muted }),
+        code_bg: beautify::hex_color(if dark { t.code_bg_dark } else { t.code_bg }),
+        column_px: t.column_px as f32,
+    })
+}
+
+/// 把主题应用到当前 `Ui`（含子控件）。调用方负责套 `ui.scope` 限制影响范围。
+fn apply_preview_style(ui: &mut Ui, style: PreviewStyle) {
+    {
+        let visuals = &mut ui.style_mut().visuals;
+        // 0.37 里 `text_color()` 是方法，真正能改的是 override_text_color
+        visuals.override_text_color = Some(style.fg);
+        visuals.weak_text_color = Some(style.muted);
+        visuals.code_bg_color = style.code_bg;
+    }
+    let text_styles = &mut ui.style_mut().text_styles;
+    text_styles.insert(TextStyle::Body, FontId::proportional(style.body_px));
+    text_styles.insert(TextStyle::Heading, FontId::proportional(style.heading_px));
+}
 
 pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
     let App {
@@ -34,7 +84,19 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
 
     let strings = prefs.language.strings();
     let mut changed = false;
-    let content_width = (ui.available_width() - PAD_X * 2.0).max(160.0);
+    // 阅读主题：只影响预览这一块 ui，编辑器和其它面板不受牵连
+    let article_style = preview_style(prefs.article_theme, ui.visuals().dark_mode);
+    let available = ui.available_width();
+    let natural_width = (available - PAD_X * 2.0).max(160.0);
+    let content_width = article_style
+        .map(|style| natural_width.min(style.column_px))
+        .unwrap_or(natural_width);
+    // 栏宽被收窄时把多出来的空间平分到两侧，模拟公众号/知乎的居中正文栏
+    let side_margin = match article_style {
+        Some(_) => ((available - content_width) / 2.0)
+            .clamp(0.0, i8::MAX as f32) as i8,
+        None => PAD_X as i8,
+    };
     // 提前算好基地址：闭包里就只借用 prefs，下面才能同时可变借用渲染副本
     let base_uri = base_uri(doc.dir().as_deref());
 
@@ -48,9 +110,18 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
 
     let mut source = RenderSource::new(&doc.text);
 
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(PAD_X as i8, 16))
-        .show(ui, |ui| {
+    ui.scope(|ui| {
+        if let Some(style) = article_style {
+            apply_preview_style(ui, style);
+        }
+        egui::Frame::new()
+            .inner_margin(Margin {
+                left: side_margin,
+                right: side_margin,
+                top: 16,
+                bottom: 16,
+            })
+            .show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt("markview.preview.scroll")
                 .auto_shrink([false, false])
@@ -122,6 +193,7 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
                         source.text = rebuilt;
                     }
                 });
+            });
         });
 
     if changed {
@@ -267,6 +339,74 @@ fn show_segment<R>(ui: &mut Ui, index: usize, render: impl FnOnce(&mut Ui) -> R)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_theme_keeps_the_original_style() {
+        assert!(preview_style(ArticleTheme::Default, false).is_none());
+        assert!(preview_style(ArticleTheme::Default, true).is_none());
+    }
+
+    #[test]
+    fn dark_mode_uses_the_dark_tokens() {
+        let light = preview_style(ArticleTheme::WeChat, false).expect("公众号主题");
+        let dark = preview_style(ArticleTheme::WeChat, true).expect("公众号主题");
+        assert_ne!(light.fg, dark.fg, "深色下正文色要跟着换");
+        assert_ne!(light.code_bg, dark.code_bg, "深色下代码块底色要跟着换");
+        assert_eq!(light.column_px, 677.0);
+        assert_eq!(
+            preview_style(ArticleTheme::Zhihu, false)
+                .expect("知乎主题")
+                .column_px,
+            690.0
+        );
+    }
+
+    /// 真在无头 egui 里应用一次，确认字号和颜色确实落到了文字图元上。
+    #[test]
+    fn article_theme_applies_font_and_colour() {
+        let ctx = egui::Context::default();
+        let style = preview_style(ArticleTheme::Zhihu, false).expect("知乎主题");
+
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            apply_preview_style(ui, style);
+            // egui 0.37 的文字颜色在 style 里，galley 的 section 只留 PLACEHOLDER
+            assert_eq!(ui.style().visuals.text_color(), style.fg);
+            assert_eq!(ui.style().visuals.code_bg_color, style.code_bg);
+            assert_eq!(
+                ui.style().text_styles.get(&TextStyle::Body).unwrap().size,
+                style.body_px
+            );
+            ui.label("主题测试");
+        });
+        output.textures_delta.clear();
+
+        fn walk(shape: &egui::epaint::Shape, sizes: &mut Vec<f32>) {
+            match shape {
+                egui::epaint::Shape::Text(text) => {
+                    for section in &text.galley.job.sections {
+                        if !section.byte_range.is_empty() {
+                            sizes.push(section.format.font_id.size);
+                        }
+                    }
+                }
+                egui::epaint::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, sizes);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let mut sizes = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut sizes);
+        }
+        assert!(
+            sizes.iter().any(|size| (*size - style.body_px).abs() < 0.01),
+            "正文字号没有生效：{sizes:?}"
+        );
+    }
 
     /// 把一帧里所有的文字图元连同它们的矩形收集出来（`Shape::Text` 才是真正画出去的字）。
     fn text_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<(egui::Rect, String)> {

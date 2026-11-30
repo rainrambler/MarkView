@@ -14,7 +14,7 @@ use egui::{Context, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::CodeTheme;
 
-use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform};
+use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform, RewriteOptions};
 use crate::document::{DocError, Document};
 use crate::docx;
 use crate::fonts;
@@ -23,7 +23,7 @@ use crate::insert::TableAlign;
 use crate::markdown::{self, Heading, Stats, byte_to_char};
 use crate::math;
 use crate::mermaid;
-use crate::prefs::{Preferences, ViewMode};
+use crate::prefs::{ArticleTheme, Preferences, ViewMode};
 use crate::shortcuts::keys;
 use crate::ui;
 use crate::ui::find::FindState;
@@ -114,6 +114,22 @@ pub enum Dialog {
     InsertTable(InsertTableState),
     /// 「导出为文章 HTML」弹窗的当前设置。
     ExportArticle(ExportArticleState),
+    /// 「适配为文章源码」弹窗的当前设置。
+    AdaptSource(AdaptSourceState),
+}
+
+/// 源码适配弹窗里的规则开关。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdaptSourceState {
+    pub options: RewriteOptions,
+}
+
+impl AdaptSourceState {
+    pub fn new(platform: Platform) -> Self {
+        Self {
+            options: RewriteOptions::for_platform(platform),
+        }
+    }
 }
 
 /// 文章导出弹窗里的选项。平台切换时公式模式跟着换默认值。
@@ -193,6 +209,10 @@ pub enum Action {
     CopyArticleHtml,
     /// 保存成 `.html` 文件。
     SaveArticleHtml,
+    /// 打开「适配为文章源码」弹窗。
+    OpenAdaptSource(Platform),
+    /// 按弹窗里的规则改写正文。
+    AdaptSource,
     Quit,
 
     // 「已确认放弃修改」之后强制执行，不再问第二遍
@@ -202,6 +222,8 @@ pub enum Action {
     ForceQuit,
 
     SetView(ViewMode),
+    /// 切预览区的文章阅读主题（默认 / 公众号体 / 知乎体）。
+    SetArticleTheme(ArticleTheme),
     /// 切界面语言。同时把"最近打开"之类不受影响的东西原样留下。
     SetLanguage(Language),
     ToggleOutline,
@@ -776,6 +798,32 @@ impl App {
                 }
                 Action::CopyArticleHtml => self.copy_article_html(&ctx),
                 Action::SaveArticleHtml => self.save_article_html(),
+                Action::OpenAdaptSource(platform) => {
+                    self.dialog = Dialog::AdaptSource(AdaptSourceState::new(platform));
+                }
+                Action::AdaptSource => {
+                    let options = match &self.dialog {
+                        Dialog::AdaptSource(state) => state.options.clone(),
+                        _ => continue,
+                    };
+                    let result = crate::beautify::rewrite_source(&self.doc.text, &options);
+                    let s = self.prefs.language.strings();
+                    if result.changes == 0 {
+                        self.dialog = Dialog::None;
+                        self.set_toast_info(s.adapt_no_changes);
+                    } else {
+                        let message = fill(
+                            s.toast_adapted,
+                            &[
+                                ("platform", platform_label(options.platform, s)),
+                                ("n", &result.changes.to_string()),
+                            ],
+                        );
+                        ui::editor::replace_all(&ctx, self, result.text);
+                        self.dialog = Dialog::None;
+                        self.set_toast_info(message);
+                    }
+                }
                 Action::Quit => {
                     if self.guard(AfterDiscard::Quit) {
                         self.bypass_guard = true;
@@ -796,6 +844,7 @@ impl App {
                         self.focus_editor = true;
                     }
                 }
+                Action::SetArticleTheme(theme) => self.prefs.article_theme = theme,
                 Action::SetLanguage(language) => self.prefs.language = language,
                 Action::ToggleOutline => self.prefs.show_outline = !self.prefs.show_outline,
                 Action::ToggleLineNumbers => {

@@ -26,6 +26,9 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   and the first header cell is selected for typing.
 - Insert a local image as a path relative to the document (falling back to an absolute `file://`
   URI when needed); a selection becomes the image's alt text.
+- **Source adaptation**: Edit → Adapt for WeChat / Zhihu rewrites links, footnotes, alerts and
+  heading levels for the target platform and normalises blank lines. Rules are toggleable and a
+  change preview is shown before applying. No shortcut key.
 - Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches.
 
 **Preview**
@@ -38,6 +41,8 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   text and it follows the light/dark theme. Broken formulas fall back to showing their source.
 - **Task-list checkboxes in the preview are clickable**, and the change is written back to the
   source text.
+- **Reading themes**: View → Reading theme switches between Default, WeChat and Zhihu layouts —
+  font sizes, text/code colours and a centred 677/690px reading column, in both light and dark mode.
 
 **Files**
 - Native file dialogs (rfd).

@@ -1,7 +1,7 @@
 # MarkView 文章美化功能设计（微信公众号 / 知乎）
 
-> 状态：设计冻结（评审结论已落实）；**P0 已实现**，P1/P2 待排期 · 日期：2026-11-30
-> 原始交付范围为设计文档；P0 的实现已按本文落地。
+> 状态：设计冻结（评审结论已落实）；**P0 / P1 / P2 全部实现** · 日期：2026-11-30
+> 原始交付范围为设计文档；三期实现均已按本文落地，共 120 项测试通过。
 
 ---
 
@@ -156,8 +156,8 @@ pub struct Notice {
   1. 平台切换：`公众号 / 知乎`（分段按钮）；
   2. 选项：图片策略下拉、公式模式下拉（**默认随平台：公众号 `Png` / 知乎 `Svg`**）、"保留原始 HTML"勾选；
   3. **规则命中清单**：展示 `Vec<Notice>`，例如"检测到 2 张本地图片——公众号会丢弃，请先上传"；
-  4. 近似预览：**P0 不做，留到 P1**（阅读主题本身属于能力 B）。P0 的弹窗只显示风险清单和一句
-     "近似预览以目标编辑器为准"的说明；
+  4. 近似预览：**最终未做**。P1 实现的是独立的阅读主题（能力 B），不是在导出弹窗里再嵌一个
+     渲染器；弹窗只显示风险清单和一句"以目标编辑器为准"的说明；
   5. 按钮：`复制到剪贴板`、`保存为 .html`、`取消`。
 - 复制成功后 toast："已复制公众号 HTML，粘贴到编辑器即可；检测到 2 处风险，详见清单。"
 
@@ -375,10 +375,11 @@ ui.scope(|ui| {
 | `src/mermaid.rs` | **不改 P0**：`to_png` 已存在，直接复用；`show` 的缓存/防抖路径保持原样 |
 | `src/math.rs` | P0 新增 `to_png`（RaTeX + resvg → PNG + 基线深度），供公众号公式模式使用 |
 | `src/app.rs` | P0：`Action::{ExportArticleHtml, CopyArticleHtml, SaveArticleHtml}`、`Dialog::ExportArticle`、剪贴板 / 保存处理；P1/P2 的动作后续再加 |
-| `src/ui/menu.rs` | P0：`文件` 加"导出为文章 HTML…"；P1/P2 的视图主题与源码适配后续再加 |
-| `src/ui/dialogs.rs` | P0：`ExportArticle` Modal；P1/P2 的 `AdaptSource` 后续再加 |
-| `src/ui/preview.rs` | P1：用 `ui.scope` + token 覆盖样式；限制栏宽 |
-| `src/prefs.rs` | P1：`article_theme`（serde default）；P0 的导出选项只留在 Modal 状态里，不持久化 |
+| `src/ui/menu.rs` | P0：`文件` 加"导出为文章 HTML…"；P1：`视图` 加"阅读主题"子菜单；P2：`编辑` 加平台适配两项 |
+| `src/ui/dialogs.rs` | P0：`ExportArticle` Modal；P2 ✅：`AdaptSource` Modal（规则开关 + 变更预览） |
+| `src/ui/preview.rs` | P1 ✅：用 `ui.scope` + token 覆盖字号/字色/代码底色；677/690px 居中栏宽 |
+| `src/ui/editor.rs` | P2 ✅：新增 `replace_all`，沿用既有 `apply` 路径写回正文 |
+| `src/prefs.rs` | P1 ✅：`article_theme`（serde default）；导出/适配选项只留在 Modal 状态里，不持久化 |
 | `src/i18n.rs` | P0：中英双语文案（条目数一致性测试会自动校验） |
 | `src/shortcuts.rs` | **不改**（评审确认不配快捷键） |
 | `Cargo.toml` | P0：`arboard = "3.7"`、`syntect = { version = "5.3", features = ["html"] }` |
@@ -439,8 +440,8 @@ ui.scope(|ui| {
 | 阶段 | 内容 | 价值 |
 | --- | --- | --- |
 | **P0 ✅ 已完成** | 规则引擎 + 能力 A（复制 HTML / 保存 .html / 告警清单） | 已落地：`beautify.rs`、导出弹窗、i18n、菜单、README 与验收样本，107 项测试全绿 |
-| **P1** | 能力 B（阅读主题） | 编辑时即可按目标平台观感校对，复用同一套 token |
-| **P2** | 能力 C（源码改写） | 进一步减少发布前的手工整理，规则可按需开启 |
+| **P1 ✅ 已完成** | 能力 B（阅读主题） | 已落地：`ArticleTheme` 持久化、`视图 → 阅读主题` 子菜单、`ui.scope` 局部覆盖 egui Style、677/690px 居中栏宽、深浅色 token；新增 5 项测试 |
+| **P2 ✅ 已完成** | 能力 C（源码改写） | 已落地：`RewriteOptions` 行状态机（围栏/行内代码/注释保护）、公众号/知乎两套默认规则、规则开关 + 变更预览弹窗、编辑器整篇替换；新增 8 项测试 |
 
 每一期都独立可交付、独立可测；P1/P2 不阻塞 P0 上线。
 

@@ -377,6 +377,14 @@ fn apply(app: &mut App, ctx: &Context, new_text: String, selection: (usize, usiz
     ctx.request_repaint();
 }
 
+/// 整篇替换（文章源码适配用）。光标尽量停在原来的字符位置，不选中大段文本。
+pub fn replace_all(ctx: &Context, app: &mut App, new_text: String) {
+    let chars = new_text.chars().count();
+    let (lo, _) = selection(ctx).unwrap_or((0, 0));
+    let at = lo.min(chars);
+    apply(app, ctx, new_text, (at, at));
+}
+
 /// 把选区包进 `prefix`/`suffix`。再按一次会去掉这层包裹（切换语义）。
 pub fn wrap_selection(ctx: &Context, app: &mut App, prefix: &str, suffix: &str) {
     let Some((lo, hi)) = selection(ctx) else {

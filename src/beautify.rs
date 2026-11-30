@@ -42,11 +42,14 @@ impl Platform {
         match self {
             Self::WeChat => StyleTokens {
                 fg: "#3F3F3F",
+                fg_dark: "#D6D6D6",
                 muted: "#888888",
+                muted_dark: "#9E9E9E",
                 accent: "#07C160",
                 link: "#576B95",
                 border: "#E5E5E5",
                 code_bg: "#F7F7F7",
+                code_bg_dark: "#242424",
                 body_px: 15,
                 heading_px: 18,
                 line_height: "1.75",
@@ -55,11 +58,14 @@ impl Platform {
             },
             Self::Zhihu => StyleTokens {
                 fg: "#121212",
+                fg_dark: "#E4E4E4",
                 muted: "#8590A6",
+                muted_dark: "#9AA5B5",
                 accent: "#0066FF",
                 link: "#0066FF",
                 border: "#EBEBEB",
                 code_bg: "#F6F6F6",
+                code_bg_dark: "#252525",
                 body_px: 15,
                 heading_px: 20,
                 line_height: "1.67",
@@ -74,11 +80,15 @@ impl Platform {
 #[derive(Debug, Clone, Copy)]
 pub struct StyleTokens {
     pub fg: &'static str,
+    /// 深色界面下的正文色（预览主题用；HTML 导出始终是浅色平台样式）。
+    pub fg_dark: &'static str,
     pub muted: &'static str,
+    pub muted_dark: &'static str,
     pub accent: &'static str,
     pub link: &'static str,
     pub border: &'static str,
     pub code_bg: &'static str,
+    pub code_bg_dark: &'static str,
     pub body_px: u8,
     pub heading_px: u8,
     pub line_height: &'static str,
@@ -832,7 +842,7 @@ impl<'a> Converter<'a> {
 }
 
 /// `#121212` -> `Color32`。token 是 CSS 串，公式光栅化要的是颜色值。
-fn hex_color(hex: &str) -> Color32 {
+pub(crate) fn hex_color(hex: &str) -> Color32 {
     let hex = hex.trim_start_matches('#');
     let byte = |range: std::ops::Range<usize>| {
         u8::from_str_radix(hex.get(range).unwrap_or("0"), 16).unwrap_or(0)
@@ -931,6 +941,476 @@ fn mime_of(path: &Path) -> &'static str {
         "bmp" => "image/bmp",
         _ => "image/png",
     }
+}
+
+// ---------------------------------------------------------------- 源码改写
+
+/// 源码改写的开关。默认值按平台给（公众号激进一些，知乎保守一些）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewriteOptions {
+    pub platform: Platform,
+    /// 压缩连续空行、给标题/代码块/表格补空行。
+    pub normalize_blank_lines: bool,
+    /// 把链接写成"文字（URL）"（公众号默认开；知乎保留链接）。
+    pub inline_links: bool,
+    /// 脚注改成"正文（注N）+ 文末注释区"。
+    pub inline_footnotes: bool,
+    /// GFM 告警框降级成带"提示："前缀的普通引用。
+    pub downgrade_alerts: bool,
+    /// `# 标题` -> `## 标题`。
+    pub demote_h1: bool,
+    /// `==高亮==` -> `**加粗**`（非标准语法，默认关）。
+    pub highlight_to_strong: bool,
+}
+
+impl RewriteOptions {
+    pub fn for_platform(platform: Platform) -> Self {
+        let wechat = platform == Platform::WeChat;
+        Self {
+            platform,
+            normalize_blank_lines: true,
+            inline_links: wechat,
+            inline_footnotes: true,
+            downgrade_alerts: wechat,
+            demote_h1: wechat,
+            highlight_to_strong: false,
+        }
+    }
+}
+
+/// 一条改动的 before/after，给弹窗做前几行预览。
+#[derive(Debug, Clone)]
+pub struct ChangeSample {
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct RewriteResult {
+    pub text: String,
+    /// 命中了多少条规则（含补/删空行），用于弹窗展示。
+    pub changes: usize,
+    pub samples: Vec<ChangeSample>,
+    pub notices: Vec<Notice>,
+}
+
+/// 把 Markdown 源码改写成更适合在目标平台发布的样子。
+///
+/// 围栏代码块、行内代码、URL 内部和 HTML 注释都不会被改写；换行风格由
+/// `Document` 层负责（内存里统一是 LF，保存时再恢复 CRLF / BOM）。
+pub fn rewrite_source(text: &str, opts: &RewriteOptions) -> RewriteResult {
+    let trailing_newline = text.ends_with('\n');
+    let mut changes = 0usize;
+    let mut samples: Vec<ChangeSample> = Vec::new();
+    let footnotes = collect_footnote_defs(text);
+    let mut used: Vec<String> = Vec::new();
+
+    let mut lines: Vec<String> = Vec::with_capacity(text.lines().count() + 4);
+    let mut fence: Option<(char, usize)> = None;
+    let mut in_comment = false;
+
+    for raw in text.lines() {
+        let trimmed = raw.trim();
+
+        if let Some((ch, len)) = fence {
+            lines.push(raw.to_owned());
+            if fence_close(trimmed, ch, len) {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some((ch, len)) = fence_open(trimmed) {
+            fence = Some((ch, len));
+            lines.push(raw.to_owned());
+            continue;
+        }
+
+        if in_comment {
+            lines.push(raw.to_owned());
+            if trimmed.contains("-->") {
+                in_comment = false;
+            }
+            continue;
+        }
+        if trimmed.contains("<!--") {
+            in_comment = !trimmed.contains("-->");
+            lines.push(raw.to_owned());
+            continue;
+        }
+
+        // 脚注定义行整行删掉；引用会在正文里替换成（注N），定义挪到文末
+        if footnote_def(trimmed).is_some() {
+            changes += 1;
+            record(&mut samples, raw, "");
+            continue;
+        }
+
+        let rewritten = rewrite_inline(raw, opts, &footnotes, &mut used, &mut changes);
+        if rewritten != raw {
+            record(&mut samples, raw, &rewritten);
+        }
+        let mut line = rewritten;
+
+        if opts.downgrade_alerts {
+            if let Some(replaced) = downgrade_alert(&line) {
+                record(&mut samples, &line, &replaced);
+                line = replaced;
+                changes += 1;
+            }
+        }
+        if opts.demote_h1 && line.starts_with("# ") {
+            let replaced = format!("#{line}");
+            record(&mut samples, &line, &replaced);
+            line = replaced;
+            changes += 1;
+        }
+
+        lines.push(line);
+    }
+
+    if opts.normalize_blank_lines {
+        lines = normalize_blanks(lines, &mut changes);
+    }
+
+    // 文末注释区。编号按引用第一次出现的顺序，和 HTML 导出一致。
+    if opts.inline_footnotes && !used.is_empty() {
+        if !lines.is_empty() && !lines.last().is_some_and(|line| line.trim().is_empty()) {
+            lines.push(String::new());
+        }
+        for (index, label) in used.iter().enumerate() {
+            let content = footnotes
+                .get(label)
+                .map(String::as_str)
+                .unwrap_or(label.as_str());
+            lines.push(format!("注{}：{content}", index + 1));
+        }
+    }
+
+    // `lines()` 丢掉了原文末尾的换行，补回去（Document 在内存里统一用 LF）
+    let mut out = lines.join("\n");
+    if trailing_newline {
+        out.push('\n');
+    }
+
+    RewriteResult {
+        text: out,
+        changes,
+        samples,
+        notices: rewrite_notices(text, opts),
+    }
+}
+
+fn record(samples: &mut Vec<ChangeSample>, before: &str, after: &str) {
+    if samples.len() < 8 && before != after {
+        samples.push(ChangeSample {
+            before: before.to_owned(),
+            after: after.to_owned(),
+        });
+    }
+}
+
+/// 围栏开头/结尾共用的判定：同类字符、至少 3 个。
+fn fence_open(trimmed: &str) -> Option<(char, usize)> {
+    let ch = trimmed.chars().next().filter(|c| *c == '`' || *c == '~')?;
+    let len = trimmed.chars().take_while(|c| *c == ch).count();
+    (len >= 3).then_some((ch, len))
+}
+
+fn fence_close(trimmed: &str, ch: char, len: usize) -> bool {
+    let run = trimmed.chars().take_while(|c| *c == ch).count();
+    run >= len && trimmed[run..].trim().is_empty()
+}
+
+fn is_heading(trimmed: &str) -> bool {
+    let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+    if !(1..=6).contains(&hashes) {
+        return false;
+    }
+    trimmed[hashes..].starts_with(' ') || trimmed.len() == hashes
+}
+
+/// 行首脚注定义 `[^label]: 内容`。
+fn footnote_def(trimmed: &str) -> Option<(String, String)> {
+    let rest = trimmed.strip_prefix("[^")?;
+    let at = rest.find("]:")?;
+    let label = &rest[..at];
+    if label.is_empty() {
+        return None;
+    }
+    Some((label.to_owned(), rest[at + 2..].trim().to_owned()))
+}
+
+fn collect_footnote_defs(text: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut fence: Option<(char, usize)> = None;
+    let mut in_comment = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some((ch, len)) = fence {
+            if fence_close(trimmed, ch, len) {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some((ch, len)) = fence_open(trimmed) {
+            fence = Some((ch, len));
+            continue;
+        }
+        if in_comment {
+            if trimmed.contains("-->") {
+                in_comment = false;
+            }
+            continue;
+        }
+        if trimmed.contains("<!--") {
+            in_comment = !trimmed.contains("-->");
+            continue;
+        }
+        if let Some((label, content)) = footnote_def(trimmed) {
+            out.insert(label, content);
+        }
+    }
+    out
+}
+
+/// 改写一行，但把反引号包裹的行内代码原样留下。
+fn rewrite_inline(
+    line: &str,
+    opts: &RewriteOptions,
+    footnotes: &HashMap<String, String>,
+    used: &mut Vec<String>,
+    changes: &mut usize,
+) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    loop {
+        let Some(tick) = rest.find('`') else {
+            out.push_str(&rewrite_segment(rest, opts, footnotes, used, changes));
+            break;
+        };
+        out.push_str(&rewrite_segment(
+            &rest[..tick],
+            opts,
+            footnotes,
+            used,
+            changes,
+        ));
+        let run = rest[tick..].chars().take_while(|c| *c == '`').count();
+        let marker = "`".repeat(run);
+        let Some(end) = rest[tick + run..].find(&marker) else {
+            out.push_str(&rest[tick..]);
+            break;
+        };
+        let code_end = tick + run + end + run;
+        out.push_str(&rest[tick..code_end]);
+        rest = &rest[code_end..];
+    }
+    out
+}
+
+/// 改写一段普通文字：外链、锚点、脚注引用、非标准高亮。
+fn rewrite_segment(
+    seg: &str,
+    opts: &RewriteOptions,
+    footnotes: &HashMap<String, String>,
+    used: &mut Vec<String>,
+    changes: &mut usize,
+) -> String {
+    let chars: Vec<char> = seg.chars().collect();
+    let mut out = String::with_capacity(seg.len());
+    let mut i = 0usize;
+    while i < chars.len() {
+        // 脚注引用 ->（注N）
+        if opts.inline_footnotes && chars[i] == '[' && chars.get(i + 1) == Some(&'^') {
+            if let Some(end) = find_close(&chars, i, '[', ']') {
+                let label: String = chars[i + 2..end].iter().collect();
+                if footnotes.contains_key(&label) {
+                    let number = match used.iter().position(|item| item == &label) {
+                        Some(index) => index + 1,
+                        None => {
+                            used.push(label);
+                            used.len()
+                        }
+                    };
+                    out.push_str(&format!("（注{number}）"));
+                    *changes += 1;
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+
+        // `==高亮==` -> `**加粗**`
+        if opts.highlight_to_strong && chars.get(i) == Some(&'=') && chars.get(i + 1) == Some(&'=') {
+            // 按字符找闭合的 `==`：`String::find` 返回的是字节偏移，中文会让切片越界
+            let end = chars[i + 2..]
+                .windows(2)
+                .position(|pair| pair[0] == '=' && pair[1] == '=');
+            if let Some(end) = end {
+                let inner: String = chars[i + 2..i + 2 + end].iter().collect();
+                if !inner.is_empty() {
+                    out.push_str(&format!("**{inner}**"));
+                    *changes += 1;
+                    i += 4 + end;
+                    continue;
+                }
+            }
+        }
+
+        // 链接：图片前面的 `[` 不算；只降级 http(s) 外链和 # 锚点
+        if chars[i] == '[' && (i == 0 || chars[i - 1] != '!') {
+            if let Some(close_bracket) = find_close(&chars, i, '[', ']') {
+                if chars.get(close_bracket + 1) == Some(&'(') {
+                    if let Some(close_paren) = find_close(&chars, close_bracket + 1, '(', ')') {
+                        let text: String = chars[i + 1..close_bracket].iter().collect();
+                        let dest: String =
+                            chars[close_bracket + 2..close_paren].iter().collect();
+                        let dest = dest.split_whitespace().next().unwrap_or("").trim_matches('<').trim_matches('>');
+                        if opts.platform == Platform::WeChat && opts.inline_links {
+                            if is_external(dest) {
+                                out.push_str(&text);
+                                out.push('（');
+                                out.push_str(dest);
+                                out.push('）');
+                                *changes += 1;
+                                i = close_paren + 1;
+                                continue;
+                            }
+                            if dest.starts_with('#') {
+                                out.push_str(&text);
+                                *changes += 1;
+                                i = close_paren + 1;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn find_close(chars: &[char], at: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    for (index, c) in chars.iter().enumerate().skip(at) {
+        if *c == open {
+            depth += 1;
+        } else if *c == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(index);
+            }
+        }
+    }
+    None
+}
+
+/// GFM 告警框 -> 普通引用 + 加粗标签。
+fn downgrade_alert(line: &str) -> Option<String> {
+    let trimmed = line.trim_start();
+    let rest = trimmed.strip_prefix("> ")?;
+    let kind = rest.strip_prefix("[!")?;
+    let end = kind.find(']')?;
+    let name = &kind[..end];
+    if !matches!(
+        name.to_ascii_uppercase().as_str(),
+        "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION"
+    ) {
+        return None;
+    }
+    let label = match name.to_ascii_uppercase().as_str() {
+        "TIP" => "技巧",
+        "IMPORTANT" => "重要",
+        "WARNING" => "警告",
+        "CAUTION" => "注意",
+        _ => "提示",
+    };
+    Some(format!("> **{label}：**"))
+}
+
+/// 空行规范化：连续空行压成一个，标题 / 围栏 / 表格前后留一个空行。
+fn normalize_blanks(lines: Vec<String>, changes: &mut usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut fence: Option<(char, usize)> = None;
+    let mut need_blank_after = false;
+    let mut prev_table = false;
+
+    for line in lines {
+        let trimmed = line.trim();
+        let blank = trimmed.is_empty();
+
+        if let Some((ch, len)) = fence {
+            let closes = fence_close(trimmed, ch, len);
+            out.push(line);
+            if closes {
+                fence = None;
+                need_blank_after = true;
+            }
+            prev_table = false;
+            continue;
+        }
+        if let Some((ch, len)) = fence_open(trimmed) {
+            if !blank && out.last().is_some_and(|p| !p.trim().is_empty()) {
+                out.push(String::new());
+                *changes += 1;
+            }
+            out.push(line);
+            fence = Some((ch, len));
+            need_blank_after = false;
+            prev_table = false;
+            continue;
+        }
+
+        if blank {
+            if out.is_empty() || out.last().is_some_and(|p| p.trim().is_empty()) {
+                *changes += 1;
+                continue;
+            }
+            out.push(String::new());
+            need_blank_after = false;
+            prev_table = false;
+            continue;
+        }
+
+        let heading = is_heading(trimmed);
+        let table = trimmed.starts_with('|');
+        if (need_blank_after || (heading && !prev_table) || (table && !prev_table))
+            && out.last().is_some_and(|p| !p.trim().is_empty())
+        {
+            out.push(String::new());
+            *changes += 1;
+        }
+        out.push(line);
+        need_blank_after = heading || (prev_table && !table);
+        prev_table = table;
+    }
+
+    while out.last().is_some_and(|p| p.trim().is_empty()) {
+        out.pop();
+        *changes += 1;
+    }
+    out
+}
+
+fn rewrite_notices(text: &str, opts: &RewriteOptions) -> Vec<Notice> {
+    let export_opts = ArticleExportOptions {
+        platform: opts.platform,
+        render_math: true,
+        ..ArticleExportOptions::default()
+    };
+    let mut notices = analyze(text, &export_opts);
+    // 知乎保留外链，没必要提示"不可点击"
+    if !opts.inline_links {
+        notices.retain(|notice| notice.kind != NoticeKind::ExternalLink);
+    }
+    if opts.inline_footnotes {
+        notices.retain(|notice| notice.kind != NoticeKind::Footnote);
+    }
+    notices
 }
 
 #[cfg(test)]
@@ -1065,5 +1545,85 @@ mod tests {
         let article = to_article_html("**粗** [链](https://a.com)\n", &opts());
         assert!(!article.plain.contains('<'), "{:?}", article.plain);
         assert!(article.plain.contains("粗"), "{:?}", article.plain);
+    }
+
+    // ---------------------------------------------------------------- 源码改写
+
+    #[test]
+    fn wechat_rewrite_inlines_links_and_footnotes() {
+        let md = "正文[^1] [站外](https://a.com) [内部](#sec)\n\n[^1]: 注释内容\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::WeChat));
+        assert!(result.text.contains("（注1）"), "{:?}", result.text);
+        assert!(result.text.contains("站外（https://a.com）"), "{:?}", result.text);
+        assert!(result.text.contains("内部"), "{:?}", result.text);
+        assert!(!result.text.contains("](#sec)"), "{:?}", result.text);
+        assert!(!result.text.contains("[^1]:"), "{:?}", result.text);
+        assert!(result.text.contains("注1：注释内容"), "{:?}", result.text);
+        assert!(result.changes >= 4, "{}", result.changes);
+        assert!(!result.samples.is_empty());
+    }
+
+    #[test]
+    fn zhihu_rewrite_keeps_links_and_heading_level() {
+        let md = "# 标题\n\n[站外](https://a.com)\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::Zhihu));
+        assert!(result.text.starts_with("# 标题"), "{:?}", result.text);
+        assert!(result.text.contains("[站外](https://a.com)"), "{:?}", result.text);
+    }
+
+    #[test]
+    fn wechat_rewrite_demotes_h1_and_alerts() {
+        let md = "# 标题\n\n> [!NOTE]\n> 说明\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::WeChat));
+        assert!(result.text.contains("## 标题"), "{:?}", result.text);
+        assert!(result.text.contains("> **提示：**"), "{:?}", result.text);
+    }
+
+    #[test]
+    fn fenced_and_inline_code_are_untouched() {
+        let md = "```rust\n# not a heading\n[链](https://a.com)\n```\n\n行内 `# 标题` 和 `[链](https://a.com)`\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::WeChat));
+        assert!(result.text.contains("# not a heading"), "{:?}", result.text);
+        assert!(result.text.contains("`# 标题`"), "{:?}", result.text);
+        assert!(result.text.contains("`[链](https://a.com)`"), "{:?}", result.text);
+    }
+
+    #[test]
+    fn blank_lines_are_normalised_without_splitting_tables() {
+        let md = "前\n\n\n\n# 标题\n正文\n| a | b |\n| - | - |\n| 1 | 2 |\n\n\n后\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::Zhihu));
+        assert!(!result.text.contains("\n\n\n"), "{:?}", result.text);
+        assert!(result.text.contains("\n\n# 标题\n\n正文"), "{:?}", result.text);
+        assert!(
+            result.text.contains("| a | b |\n| - | - |\n| 1 | 2 |"),
+            "表格行之间不该被插空行：{:?}",
+            result.text
+        );
+    }
+
+    #[test]
+    fn highlight_is_off_by_default_but_can_be_enabled() {
+        let md = "这是 ==重点==。\n";
+        let plain = rewrite_source(md, &RewriteOptions::for_platform(Platform::WeChat));
+        assert!(plain.text.contains("==重点=="));
+        let mut options = RewriteOptions::for_platform(Platform::WeChat);
+        options.highlight_to_strong = true;
+        let strong = rewrite_source(md, &options);
+        assert!(strong.text.contains("**重点**"), "{:?}", strong.text);
+    }
+
+    #[test]
+    fn trailing_newline_is_preserved() {
+        let md = "正文\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::Zhihu));
+        assert!(result.text.ends_with('\n'), "{:?}", result.text);
+    }
+
+    #[test]
+    fn html_comments_are_left_alone() {
+        let md = "<!-- [链](https://a.com)\n# 标题 -->\n\n正文\n";
+        let result = rewrite_source(md, &RewriteOptions::for_platform(Platform::WeChat));
+        assert!(result.text.contains("<!-- [链](https://a.com)"), "{:?}", result.text);
+        assert!(result.text.contains("# 标题 -->"), "{:?}", result.text);
     }
 }

@@ -40,6 +40,27 @@ pub enum AppTheme {
     Dark,
 }
 
+/// 预览区文章阅读主题。和 `AppTheme`（深浅色）正交：这里只改排版观感。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ArticleTheme {
+    #[default]
+    Default,
+    WeChat,
+    Zhihu,
+}
+
+impl ArticleTheme {
+    pub const ALL: [Self; 3] = [Self::Default, Self::WeChat, Self::Zhihu];
+
+    pub fn label(self, s: &Strings) -> &'static str {
+        match self {
+            Self::Default => s.article_theme_default,
+            Self::WeChat => s.article_platform_wechat,
+            Self::Zhihu => s.article_platform_zhihu,
+        }
+    }
+}
+
 impl AppTheme {
     pub fn label(self, s: &Strings) -> &'static str {
         match self {
@@ -82,6 +103,8 @@ pub struct Preferences {
     pub show_syntax_themes: bool,
     /// 预览区是否把 `$...$` / `$$...$$` 渲染成公式。
     pub render_math: bool,
+    /// 预览区文章阅读主题（默认 / 公众号体 / 知乎体）。
+    pub article_theme: ArticleTheme,
     /// 界面缩放系数，1.0 为 100%。
     pub zoom: f32,
     /// 最近打开过的文件，最新的在前。
@@ -101,6 +124,7 @@ impl Default for Preferences {
             editor_wrap: true,
             show_syntax_themes: false,
             render_math: true,
+            article_theme: ArticleTheme::default(),
             zoom: 1.0,
             recent: Vec::new(),
             last_dir: None,
@@ -155,4 +179,25 @@ pub fn apply_zoom(ctx: &Context, factor: f32) {
     let range = Preferences::ZOOM_RANGE;
     let next = (ctx.zoom_factor() * factor).clamp(*range.start(), *range.end());
     ctx.set_zoom_factor(next);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 老配置文件里没有这个字段，必须安全落到 Default（见文件头注释）。
+    #[test]
+    fn missing_article_theme_defaults_to_default() {
+        let prefs: Preferences = serde_json::from_str("{}").expect("老配置应当能反序列化");
+        assert_eq!(prefs.article_theme, ArticleTheme::Default);
+    }
+
+    #[test]
+    fn article_theme_round_trips() {
+        let mut prefs = Preferences::default();
+        prefs.article_theme = ArticleTheme::Zhihu;
+        let json = serde_json::to_string(&prefs).expect("序列化应当成功");
+        let back: Preferences = serde_json::from_str(&json).expect("反序列化应当成功");
+        assert_eq!(back.article_theme, ArticleTheme::Zhihu);
+    }
 }
