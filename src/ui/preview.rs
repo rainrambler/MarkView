@@ -62,10 +62,11 @@ fn preview_style(theme: ArticleTheme, dark: bool) -> Option<PreviewStyle> {
 fn apply_preview_style(ui: &mut Ui, style: PreviewStyle) {
     {
         let visuals = &mut ui.style_mut().visuals;
-        // 0.37 里 `text_color()` 是方法，真正能改的是 override_text_color
+        // 0.38 里 `text_color()` 是方法，真正能改的是 override_text_color；
+        // 代码块底色挪到了 `visuals.code` 里
         visuals.override_text_color = Some(style.fg);
         visuals.weak_text_color = Some(style.muted);
-        visuals.code_bg_color = style.code_bg;
+        visuals.code.bg_color = style.code_bg;
     }
     let text_styles = &mut ui.style_mut().text_styles;
     text_styles.insert(TextStyle::Body, FontId::proportional(style.body_px));
@@ -369,9 +370,9 @@ mod tests {
 
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             apply_preview_style(ui, style);
-            // egui 0.37 的文字颜色在 style 里，galley 的 section 只留 PLACEHOLDER
+            // egui 0.38 的文字颜色在 style 里，galley 的 section 只留 PLACEHOLDER
             assert_eq!(ui.style().visuals.text_color(), style.fg);
-            assert_eq!(ui.style().visuals.code_bg_color, style.code_bg);
+            assert_eq!(ui.style().visuals.code.bg_color, style.code_bg);
             assert_eq!(
                 ui.style().text_styles.get(&TextStyle::Body).unwrap().size,
                 style.body_px

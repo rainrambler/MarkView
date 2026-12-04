@@ -701,7 +701,7 @@ mod tests {
             for parts in output.textures_delta.set.values() {
                 for delta in parts {
                     let egui::epaint::ImageData::Color(image) = &delta.image;
-                    for pixel in &image.pixels {
+                    for pixel in image.pixels() {
                         brightest = brightest.max(pixel.r().max(pixel.g()).max(pixel.b()));
                     }
                 }

@@ -788,6 +788,9 @@ impl App {
                 Action::SaveAndProceed(then) => {
                     self.save(false);
                     if !self.doc.dirty {
+                        // 保存成功才关掉确认框；取消保存或写入失败时留在原地，
+                        // 让用户还能改选「放弃改动 / 取消」。
+                        self.dialog = Dialog::None;
                         actions.push(then.force_action());
                     }
                 }
@@ -1044,7 +1047,7 @@ impl App {
                 let path = job.path.clone();
                 let (width, height) = (image.width() as u32, image.height() as u32);
                 let bytes: Vec<u8> = image
-                    .pixels
+                    .pixels()
                     .iter()
                     .flat_map(|pixel| pixel.to_array())
                     .collect();
@@ -1374,6 +1377,59 @@ mod tests {
                 .any(|action| matches!(action, Action::OpenPath(path) if path == &file)),
             "点击最近文件后应当发出 OpenPath：{actions:?}"
         );
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// 回归测试：「保存并继续」成功后必须关掉确认框，否则下一帧又弹出来。
+    #[test]
+    fn save_and_continue_dismisses_dialog_after_save() {
+        let ctx = Context::default();
+        let file = std::env::temp_dir().join(format!(
+            "markview-save-continue-{}.md",
+            std::process::id()
+        ));
+        std::fs::write(&file, "before").expect("临时文件应当写成功");
+
+        let mut doc = Document::open(&file).expect("临时文件应当能打开");
+        doc.text.push_str(" edited");
+        doc.dirty = true;
+
+        let mut app = App {
+            doc,
+            prefs: Preferences::default(),
+            cache: CommonMarkCache::default(),
+            mermaid: mermaid::MermaidCache::default(),
+            math: Rc::new(RefCell::new(math::MathCache::default())),
+            code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
+            dialog: Dialog::Discard {
+                then: AfterDiscard::NewFile,
+            },
+            find: FindState::default(),
+            headings: Vec::new(),
+            stats: Stats::default(),
+            cursor_line: 0,
+            cursor_col: 0,
+            text_version: 1,
+            derived_version: 0,
+            toast: None,
+            focus_editor: false,
+            reveal: None,
+            bypass_guard: false,
+            last_title: None,
+            font_path: None,
+            screenshot: None,
+        };
+
+        app.handle_actions(&ctx, vec![Action::SaveAndProceed(AfterDiscard::NewFile)]);
+
+        assert_eq!(app.dialog, Dialog::None, "保存成功后确认框应当关掉");
+        assert!(app.doc.path.is_none(), "关掉后应继续新建空白文档");
+        assert!(!app.doc.dirty);
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("保存后的文件应当能读回"),
+            "before edited"
+        );
+
         let _ = std::fs::remove_file(&file);
     }
 }

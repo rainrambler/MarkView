@@ -15,12 +15,12 @@ repository = "https://github.com/rainrambler/markview"
 # 窗口 + 渲染（wgpu/DX12 后端），persistence 用于记住窗口与偏好设置
 # 显式写上 wgpu：main.rs 里的 pick_render_backend 要用 eframe::wgpu / eframe::egui_wgpu，
 # 不能再依赖"默认特性里恰好有它"
-eframe = { version = "0.37", features = ["persistence", "wgpu"] }
-egui = "0.37"
+eframe = { version = "0.38", features = ["persistence", "wgpu"] }
+egui = "0.38"
 
 # syntect -> 编辑器与预览里代码块的语法高亮
 # file/image -> 预览里能显示本地图片
-egui_extras = { version = "0.37", features = ["syntect", "file", "image"] }
+egui_extras = { version = "0.38", features = ["syntect", "file", "image"] }
 
 # Markdown 渲染（GFM：表格、删除线、任务列表、脚注、告警框）
 #
@@ -30,7 +30,7 @@ egui_extras = { version = "0.37", features = ["syntect", "file", "image"] }
 # `egui_extras::syntax_highlighting::highlight`，结果缓存在 egui 的 FrameCache 里
 # （键 = 代码文本哈希），只有正文变了才重算；配色由当前 egui 样式推导，
 # 和编辑器用的是同一个 highlighter，两边看起来一致。
-egui_commonmark = { version = "0.26", features = ["embedded_image"] }
+egui_commonmark = { version = "0.27", features = ["embedded_image"] }
 
 # egui_extras 的 image 特性要求由使用方打开具体图片格式
 image = { version = "0.25", default-features = false, features = [
@@ -70,7 +70,7 @@ syntect = { version = "5.3", features = ["html"] }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# 校验系统字体是否可解析、读取字体度量以对齐中英文基线（epaint 0.37 内部同样使用 skrifa）
+# 试解析系统字体、确认可用才交给 epaint（0.38 内部同样使用 skrifa）
 skrifa = "0.50"
 
 [build-dependencies]

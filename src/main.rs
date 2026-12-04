@@ -71,7 +71,7 @@ fn main() -> Result<(), eframe::Error> {
 
 /// 挑一个靠谱的渲染后端。
 ///
-/// eframe 0.36 的默认特性只带 `wgpu`，而 egui-wgpu 默认把后端设成
+/// eframe 显式开了 `wgpu` 特性，而 egui-wgpu 默认把后端设成
 /// `Backends::PRIMARY | Backends::GL`，在 Windows 上就是 **Vulkan + DX12 + GL**。
 /// wgpu 枚举适配器时按位顺序来（Vulkan 在最前），于是常常选中 Intel 核显的
 /// Vulkan 适配器 —— 而 `igvk64.dll` 在建立 surface / swapchain 时会踩空指针，
