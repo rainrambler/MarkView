@@ -10,7 +10,7 @@ use std::path::Path;
 use egui::text::{CCursor, CCursorRange};
 use egui::widgets::text_edit::{TextEditOutput, TextEditState};
 use egui::{
-    Align, Align2, Context, Layout, Margin, Rect, RichText, ScrollArea, TextEdit, TextStyle, Ui,
+    Align, Align2, Context, Margin, Rect, RichText, ScrollArea, TextEdit, TextStyle, Ui,
     pos2, vec2,
 };
 
@@ -319,20 +319,28 @@ fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                     }
                 }
 
+                // 快捷键提示放在按钮的 tooltip 里，不再占一整段行内宽度。
+                // 之前的「右到左」嵌套布局在空间不足时会向左溢出，压住 Next 按钮。
+                let next_hint = fill_keys(ui.ctx(), s.find_next_hint);
+                let close_hint = fill_keys(ui.ctx(), s.find_close_hint);
+
                 if ui.button(s.find_prev).clicked() {
                     actions.push(Action::FindStep(-1));
                 }
-                if ui.button(s.find_next).clicked() {
+                if ui
+                    .button(s.find_next)
+                    .on_hover_text(&next_hint)
+                    .clicked()
+                {
                     actions.push(Action::FindStep(1));
                 }
-
-                let footer = fill_keys(ui.ctx(), s.find_footer);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(s.find_close).clicked() {
-                        actions.push(Action::CloseFind);
-                    }
-                    ui.label(RichText::new(footer).small().weak());
-                });
+                if ui
+                    .button(s.find_close)
+                    .on_hover_text(&close_hint)
+                    .clicked()
+                {
+                    actions.push(Action::CloseFind);
+                }
             });
         });
 

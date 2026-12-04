@@ -154,7 +154,10 @@ pub struct Strings {
     pub find_prev: &'static str,
     pub find_next: &'static str,
     pub find_close: &'static str,
-    pub find_footer: &'static str,
+    /// 查找栏 `Next` 按钮的悬停提示。
+    pub find_next_hint: &'static str,
+    /// 查找栏 `Close` 按钮的悬停提示。
+    pub find_close_hint: &'static str,
 
     // ---------------------------------------------------------------- 大纲
     pub outline_title: &'static str,
@@ -438,7 +441,8 @@ static EN: Strings = Strings {
     find_prev: "Previous",
     find_next: "Next",
     find_close: "Close",
-    find_footer: "{find_next} next · Esc to close",
+    find_next_hint: "{find_next} next",
+    find_close_hint: "Esc to close",
 
     outline_title: "Outline",
     outline_hide_hint: "Hide the outline ({toggle_outline})",
@@ -690,7 +694,8 @@ static ZH: Strings = Strings {
     find_prev: "上一个",
     find_next: "下一个",
     find_close: "关闭",
-    find_footer: "{find_next} 下一个 · Esc 关闭",
+    find_next_hint: "{find_next} 下一个",
+    find_close_hint: "Esc 关闭",
 
     outline_title: "大纲",
     outline_hide_hint: "隐藏大纲（{toggle_outline}）",

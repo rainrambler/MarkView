@@ -179,7 +179,8 @@ mod tests {
             s.hint_view_split,
             s.hint_view_preview,
             s.hint_cycle_theme,
-            s.find_footer,
+            s.find_next_hint,
+            s.find_close_hint,
             s.outline_hide_hint,
         ];
         out.extend(s.shortcuts.iter().map(|(keys, _)| *keys));
