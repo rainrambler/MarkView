@@ -317,6 +317,7 @@ pub fn to_png(tex: &str, display: bool, color: Color32, em_px: f32) -> Option<Pn
             dpi: 72.0,
             ..Default::default()
         },
+        &resvg::usvg::Resolvers::default(),
     )
     .ok()?;
     let size = tree.size();
@@ -462,6 +463,7 @@ fn render(
             dpi: 72.0,
             ..Default::default()
         },
+        &resvg::usvg::Resolvers::default(),
     )
     .map_err(|err| err.to_string())?;
 

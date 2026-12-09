@@ -42,18 +42,19 @@ image = { version = "0.25", default-features = false, features = [
 ] }
 
 # Mermaid 渲染：纯 Rust 的解析 + 布局 + SVG + 光栅化，不需要 Node / 浏览器 / 外部进程。
-# 0.11 起各能力都要显式挑选：`png` 负责光栅化（隐含 svg），`all-diagrams` 打开全部图表家族，
-# `layout-cytoscape` 提供布局引擎，`system-fonts` 提供光栅化时的字体；默认特性里的 ELK 不需要，省掉体积。
-merman = { version = "0.11", default-features = false, features = ["png", "all-diagrams", "layout-cytoscape", "system-fonts"] }
+# 0.12 起各能力都要显式挑选：`png` 负责光栅化（隐含 svg），`all-diagrams` 打开全部图表家族，
+# `layout-dagre` 提供流程图布局（Mermaid 12 默认的 ELK 体积太大，这里不编），
+# `layout-cytoscape` 供其他图家族使用，`system-fonts` 提供光栅化时的字体。
+merman = { version = "0.12", default-features = false, features = ["png", "all-diagrams", "layout-cytoscape", "layout-dagre", "system-fonts"] }
 
 # 公式渲染（`$...$` / `$$...$$`）：RaTeX 是 KaTeX 的纯 Rust 移植，负责解析 + 排版，
-# 输出一条 DisplayList；光栅化交给它自带的 SVG 导出 + resvg（与 mermaid 共用同一个光栅化库）。
+# 输出一条 DisplayList；光栅化交给它自带的 SVG 导出 + resvg（mermaid 那边用 merman 自带的分支）。
 # `embed-fonts` 把 KaTeX 字体（约 270 KB）编进二进制，省得用户另外装字体。
 ratex-parser = "0.1"
 ratex-layout = "0.1"
 ratex-types = "0.1"
 ratex-svg = { version = "0.1", features = ["embed-fonts"] }
-resvg = "0.50"
+resvg = "0.51"
 
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # 导出 Word：docx 本质是一个装着 OOXML 的 zip。只开 deflate（复用项目里已有的

@@ -454,6 +454,9 @@ fn render_png(
     let step = if dark { 0.08 } else { -0.08 };
     let ink = shade(canvas, if dark { 0.75 } else { -0.75 });
     let config = SourcePresentationConfig::from_value(json!({
+        // merman 0.12 跟随 Mermaid 12，默认布局是 ELK；本项目按体积考虑不编 ELK，
+        // 显式选已编译的 Dagre（Cytoscape 要求图里有根节点，普通 flowchart 没有）。
+        "layout": "dagre",
         "theme": if dark { "dark" } else { "base" },
         "themeVariables": {
             "darkMode": dark,

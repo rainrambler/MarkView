@@ -797,7 +797,12 @@ fn load_image(dest: &str, base_dir: Option<&Path>) -> Option<(Vec<u8>, f64)> {
 fn math_png(tex: &str, display: bool) -> Option<(Vec<u8>, f64)> {
     let svg = math::to_html(tex, display)?;
     let sized = svg_with_px_size(&svg, RASTER_EM_PX)?;
-    let tree = resvg::usvg::Tree::from_str(&sized, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_str(
+        &sized,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .ok()?;
     let size = tree.size();
     let width = (size.width().ceil() as u32).max(1);
     let height = (size.height().ceil() as u32).max(1);
