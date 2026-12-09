@@ -125,6 +125,9 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 if item(ui, s.item_find, &key(keys::FIND)) {
                     actions.push(Action::OpenFind);
                 }
+                if item(ui, s.item_replace, &key(keys::REPLACE)) {
+                    actions.push(Action::OpenReplace);
+                }
                 if item(ui, s.item_next_match, &key(keys::FIND_NEXT)) {
                     actions.push(Action::FindStep(1));
                 }

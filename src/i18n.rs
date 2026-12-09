@@ -94,6 +94,7 @@ pub struct Strings {
     pub item_insert_table: &'static str,
     pub item_insert_image: &'static str,
     pub item_find: &'static str,
+    pub item_replace: &'static str,
     pub item_next_match: &'static str,
     pub item_prev_match: &'static str,
 
@@ -158,6 +159,13 @@ pub struct Strings {
     pub find_next_hint: &'static str,
     /// 查找栏 `Close` 按钮的悬停提示。
     pub find_close_hint: &'static str,
+    // 替换行（`⌘H` 展开）
+    pub replace_label: &'static str,
+    pub replace_hint: &'static str,
+    pub replace_one: &'static str,
+    pub replace_all: &'static str,
+    /// 替换行 `Replace All` 按钮的悬停提示。
+    pub replace_all_hint: &'static str,
 
     // ---------------------------------------------------------------- 大纲
     pub outline_title: &'static str,
@@ -301,6 +309,8 @@ pub struct Strings {
     pub toast_export_failed: &'static str,
     /// `{platform}` `{n}`
     pub toast_adapted: &'static str,
+    /// `{n}`
+    pub toast_replaced: &'static str,
     /// `{platform}` `{note}`
     pub toast_article_copied: &'static str,
     pub toast_clipboard_failed: &'static str,
@@ -388,6 +398,7 @@ static EN: Strings = Strings {
     item_insert_table: "Table…",
     item_insert_image: "Image…",
     item_find: "Find…",
+    item_replace: "Replace…",
     item_next_match: "Next match",
     item_prev_match: "Previous match",
 
@@ -444,6 +455,12 @@ static EN: Strings = Strings {
     find_next_hint: "{find_next} next",
     find_close_hint: "Esc to close",
 
+    replace_label: "Replace",
+    replace_hint: "Replace with…",
+    replace_one: "Replace",
+    replace_all: "Replace all",
+    replace_all_hint: "Replace every match",
+
     outline_title: "Outline",
     outline_hide_hint: "Hide the outline ({toggle_outline})",
     outline_empty: "No headings yet",
@@ -494,8 +511,9 @@ static EN: Strings = Strings {
         ("{bullet_list} / {blockquote}", "Bullet list / Blockquote"),
         ("{heading1} / {heading2} / {heading3}", "Heading 1 / 2 / 3"),
         ("{insert_table} / {insert_image}", "Insert table / image"),
-        ("Find", ""),
+        ("Find / replace", ""),
         ("{find}", "Open the find bar"),
+        ("{replace}", "Open the find / replace bar"),
         ("{find_next} / {find_prev}", "Next / previous match"),
         ("Esc", "Close the find bar or a dialog"),
     ],
@@ -592,6 +610,7 @@ static EN: Strings = Strings {
     toast_image_inserted: "Inserted image: {path}",
     toast_export_failed: "Export failed: {err}",
     toast_adapted: "Adapted for {platform}: {n} change(s).",
+    toast_replaced: "Replaced {n} occurrence(s).",
     toast_article_copied: "{platform} HTML copied.{note}",
     toast_clipboard_failed: "Could not write HTML to clipboard; use Save as .html instead.",
     font_note: "CJK font: {path}",
@@ -641,6 +660,7 @@ static ZH: Strings = Strings {
     item_insert_table: "表格…",
     item_insert_image: "图片…",
     item_find: "查找…",
+    item_replace: "替换…",
     item_next_match: "下一个匹配",
     item_prev_match: "上一个匹配",
 
@@ -697,6 +717,12 @@ static ZH: Strings = Strings {
     find_next_hint: "{find_next} 下一个",
     find_close_hint: "Esc 关闭",
 
+    replace_label: "替换为",
+    replace_hint: "替换成…",
+    replace_one: "替换",
+    replace_all: "全部替换",
+    replace_all_hint: "替换所有匹配项",
+
     outline_title: "大纲",
     outline_hide_hint: "隐藏大纲（{toggle_outline}）",
     outline_empty: "还没有标题",
@@ -747,8 +773,9 @@ static ZH: Strings = Strings {
             "一级 / 二级 / 三级标题",
         ),
         ("{insert_table} / {insert_image}", "插入表格 / 插入图片"),
-        ("查找", ""),
+        ("查找 / 替换", ""),
         ("{find}", "打开查找栏"),
+        ("{replace}", "打开查找替换栏"),
         ("{find_next} / {find_prev}", "下一个 / 上一个匹配"),
         ("Esc", "关闭查找栏或弹窗"),
     ],
@@ -845,6 +872,7 @@ static ZH: Strings = Strings {
     toast_image_inserted: "已插入图片：{path}",
     toast_export_failed: "导出失败：{err}",
     toast_adapted: "已适配{platform}，共 {n} 处变更。",
+    toast_replaced: "已替换 {n} 处。",
     toast_article_copied: "已复制{platform} HTML，粘贴到编辑器即可。{note}",
     toast_clipboard_failed: "无法写入剪贴板，请改用「保存为 .html」。",
     font_note: "中文字体：{path}",

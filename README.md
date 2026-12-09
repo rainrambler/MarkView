@@ -29,7 +29,9 @@ cargo run -- notes.md            # open a file (or just drag one into the window
 - **Source adaptation**: Edit → Adapt for WeChat / Zhihu rewrites links, footnotes, alerts and
   heading levels for the target platform and normalises blank lines. Rules are toggleable and a
   change preview is shown before applying. No shortcut key.
-- Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches.
+- Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches. ⌘H adds a replace
+  row for replacing the current match or all matches at once; replacements are case-sensitive
+  aware, handle multi-byte text, and wrap around to the next match.
 
 **Preview**
 - Full GFM: tables, strikethrough, task lists, footnotes, alerts.
@@ -89,6 +91,7 @@ On macOS these use ⌘; elsewhere `Command` maps to Ctrl.
 | ⌘⌥1 / ⌘⌥2 / ⌘⌥3 | Heading 1 / 2 / 3 |
 | ⌘⌥T / ⌘⌥I | Insert table / image |
 | ⌘F | Open the find bar |
+| ⌘H | Open the find / replace bar |
 | ⌘G / ⌘⇧G | Next / previous match |
 
 ## Building
@@ -167,12 +170,12 @@ src/
   ui/
     mod.rs         Theme and style tweaks
     menu.rs        Top menu bar
-    editor.rs      Editor: gutter, highlighting, find bar, formatting actions
+    editor.rs      Editor: gutter, highlighting, find / replace bar, formatting actions
     preview.rs     Preview pane
     outline.rs     Outline sidebar
     status.rs      Bottom status bar
     dialogs.rs     About / shortcuts / unsaved-changes dialogs
-    find.rs        Find state and matching
+    find.rs        Find / replace state and matching
 tests/fixtures/    Manual fixtures (see Testing)
 ```
 
@@ -243,7 +246,8 @@ cargo test
   soft-wrapped continuations are not numbered, that gutter y offsets strictly increase, that a
   trailing newline yields an extra line, and that Chinese text is measured in characters rather
   than bytes.
-- `ui/find.rs` — matching, case insensitivity, wrap-around stepping, empty queries.
+- `ui/find.rs` — matching, case insensitivity, wrap-around stepping, empty queries, replacing one
+  or all matches (including multi-byte text, wrap-around and empty replacements).
 - `math.rs` — renders formulas for real in a headless `egui::Context`: inline math stays on the
   text line and in reading order, display math gets its own centred line, broken LaTeX falls back
   to its source, textures are reused on the next frame, and a dark theme produces light glyphs.

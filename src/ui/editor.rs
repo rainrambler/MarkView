@@ -14,7 +14,7 @@ use egui::{
     pos2, vec2,
 };
 
-use crate::app::{Action, App, editor_id};
+use crate::app::{Action, App, Reveal, editor_id};
 use crate::insert;
 use crate::markdown::byte_to_char;
 use crate::shortcuts::fill_keys;
@@ -274,72 +274,118 @@ fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
         .fill(ui.visuals().faint_bg_color)
         .inner_margin(Margin::symmetric(10, 6))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(s.find_label).small().strong());
+            // 分成两行：查找行和替换行各自横向排列。替换行可选展开，
+            // 这样按钮再多也不会挤掉查找行的 Next（见 86e0cd3 的溢出问题）。
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(s.find_label).small().strong());
 
-                let response = ui.add(
-                    TextEdit::singleline(&mut find.query)
-                        .id(egui::Id::unique("markview.find.query"))
-                        .hint_text(s.find_hint)
-                        .desired_width(180.0)
-                        .font(TextStyle::Monospace),
-                );
-                if find.just_opened {
-                    find.just_opened = false;
-                    response.request_focus();
-                }
-                if response.changed() {
-                    find.mark_dirty();
-                }
-                // 单行输入框里回车会让它失焦，借这个时机跳下一个
-                if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-                    actions.push(Action::FindStep(1));
-                }
-
-                if ui
-                    .checkbox(&mut find.case_sensitive, "Aa")
-                    .on_hover_text(s.find_case_hint)
-                    .changed()
-                {
-                    find.mark_dirty();
-                }
-
-                if !find.query.is_empty() {
-                    if find.matches.is_empty() {
-                        ui.label(
-                            RichText::new(s.find_no_match)
-                                .small()
-                                .color(ui.visuals().warn_fg_color),
-                        );
-                    } else {
-                        ui.label(
-                            RichText::new(format!("{} / {}", find.current + 1, find.matches.len()))
-                                .small(),
-                        );
+                    let response = ui.add(
+                        TextEdit::singleline(&mut find.query)
+                            .id(egui::Id::unique("markview.find.query"))
+                            .hint_text(s.find_hint)
+                            .desired_width(180.0)
+                            .font(TextStyle::Monospace),
+                    );
+                    if find.just_opened {
+                        find.just_opened = false;
+                        response.request_focus();
                     }
-                }
+                    if response.changed() {
+                        find.mark_dirty();
+                    }
+                    // 单行输入框里回车会让它失焦，借这个时机跳下一个
+                    if response.lost_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                    {
+                        actions.push(Action::FindStep(1));
+                    }
 
-                // 快捷键提示放在按钮的 tooltip 里，不再占一整段行内宽度。
-                // 之前的「右到左」嵌套布局在空间不足时会向左溢出，压住 Next 按钮。
-                let next_hint = fill_keys(ui.ctx(), s.find_next_hint);
-                let close_hint = fill_keys(ui.ctx(), s.find_close_hint);
+                    if ui
+                        .checkbox(&mut find.case_sensitive, "Aa")
+                        .on_hover_text(s.find_case_hint)
+                        .changed()
+                    {
+                        find.mark_dirty();
+                    }
 
-                if ui.button(s.find_prev).clicked() {
-                    actions.push(Action::FindStep(-1));
-                }
-                if ui
-                    .button(s.find_next)
-                    .on_hover_text(&next_hint)
-                    .clicked()
-                {
-                    actions.push(Action::FindStep(1));
-                }
-                if ui
-                    .button(s.find_close)
-                    .on_hover_text(&close_hint)
-                    .clicked()
-                {
-                    actions.push(Action::CloseFind);
+                    if !find.query.is_empty() {
+                        if find.matches.is_empty() {
+                            ui.label(
+                                RichText::new(s.find_no_match)
+                                    .small()
+                                    .color(ui.visuals().warn_fg_color),
+                            );
+                        } else {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} / {}",
+                                    find.current + 1,
+                                    find.matches.len()
+                                ))
+                                .small(),
+                            );
+                        }
+                    }
+
+                    // 快捷键提示放在按钮的 tooltip 里，不再占一整段行内宽度。
+                    // 之前的「右到左」嵌套布局在空间不足时会向左溢出，压住 Next 按钮。
+                    let next_hint = fill_keys(ui.ctx(), s.find_next_hint);
+                    let close_hint = fill_keys(ui.ctx(), s.find_close_hint);
+
+                    if ui.button(s.find_prev).clicked() {
+                        actions.push(Action::FindStep(-1));
+                    }
+                    if ui
+                        .button(s.find_next)
+                        .on_hover_text(&next_hint)
+                        .clicked()
+                    {
+                        actions.push(Action::FindStep(1));
+                    }
+                    if ui
+                        .button(s.find_close)
+                        .on_hover_text(&close_hint)
+                        .clicked()
+                    {
+                        actions.push(Action::CloseFind);
+                    }
+                });
+
+                if find.replace_open {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(s.replace_label).small().strong());
+
+                        let response = ui.add(
+                            TextEdit::singleline(&mut find.replacement)
+                                .id(egui::Id::unique("markview.find.replacement"))
+                                .hint_text(s.replace_hint)
+                                .desired_width(180.0)
+                                .font(TextStyle::Monospace),
+                        );
+                        if find.just_opened_replace {
+                            find.just_opened_replace = false;
+                            response.request_focus();
+                        }
+                        // 和查找框一样，回车随失焦触发「替换一处」
+                        if response.lost_focus()
+                            && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                        {
+                            actions.push(Action::ReplaceOne);
+                        }
+
+                        let all_hint = fill_keys(ui.ctx(), s.replace_all_hint);
+                        if ui.button(s.replace_one).clicked() {
+                            actions.push(Action::ReplaceOne);
+                        }
+                        if ui
+                            .button(s.replace_all)
+                            .on_hover_text(&all_hint)
+                            .clicked()
+                        {
+                            actions.push(Action::ReplaceAll);
+                        }
+                    });
                 }
             });
         });
@@ -391,6 +437,46 @@ pub fn replace_all(ctx: &Context, app: &mut App, new_text: String) {
     let (lo, _) = selection(ctx).unwrap_or((0, 0));
     let at = lo.min(chars);
     apply(app, ctx, new_text, (at, at));
+}
+
+/// 替换查找栏的当前匹配。和上面的整篇替换不同，这里保留查找栏的焦点，
+/// 方便连续点「替换」；选区通过 `reveal` 交给编辑器，下一帧顺带滚动过去。
+pub fn find_replace_one(app: &mut App, ctx: &Context) {
+    let result = {
+        let App { find, doc, .. } = &mut *app;
+        find.replace_current(&doc.text)
+    };
+    let Some(result) = result else {
+        return;
+    };
+
+    app.doc.text = result.text;
+    app.reveal = Some(Reveal {
+        char_start: result.selection.0,
+        char_end: result.selection.1,
+    });
+    app.touch();
+    ctx.request_repaint();
+}
+
+/// 替换查找栏的全部匹配，返回实际替换的条数。
+pub fn find_replace_all(app: &mut App, ctx: &Context) -> usize {
+    let result = {
+        let App { find, doc, .. } = &mut *app;
+        find.replace_all_matches(&doc.text)
+    };
+    let Some(result) = result else {
+        return 0;
+    };
+
+    app.doc.text = result.text;
+    app.reveal = Some(Reveal {
+        char_start: result.selection.0,
+        char_end: result.selection.1,
+    });
+    app.touch();
+    ctx.request_repaint();
+    result.count
 }
 
 /// 把选区包进 `prefix`/`suffix`。再按一次会去掉这层包裹（切换语义）。

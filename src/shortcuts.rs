@@ -48,8 +48,9 @@ pub mod keys {
     pub const ZOOM_OUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus);
     pub const ZOOM_RESET: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
-    // -------------------------------------------------------------- 查找
+    // -------------------------------------------------------- 查找 / 替换
     pub const FIND: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
+    pub const REPLACE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::H);
     pub const FIND_NEXT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::G);
     pub const FIND_PREV: KeyboardShortcut =
         KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::G);
@@ -106,8 +107,9 @@ static PLACEHOLDERS: &[(&str, KeyboardShortcut)] = &[
     ("zoom_in", keys::ZOOM_IN),
     ("zoom_out", keys::ZOOM_OUT),
     ("zoom_reset", keys::ZOOM_RESET),
-    // 查找
+    // 查找 / 替换
     ("find", keys::FIND),
+    ("replace", keys::REPLACE),
     ("find_next", keys::FIND_NEXT),
     ("find_prev", keys::FIND_PREV),
     // Markdown 格式化

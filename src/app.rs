@@ -236,8 +236,11 @@ pub enum Action {
     ZoomReset,
 
     OpenFind,
+    OpenReplace,
     CloseFind,
     FindStep(isize),
+    ReplaceOne,
+    ReplaceAll,
 
     About,
     Shortcuts,
@@ -861,6 +864,7 @@ impl App {
                 Action::ZoomReset => ctx.set_zoom_factor(1.0),
 
                 Action::OpenFind => self.find.open(),
+                Action::OpenReplace => self.find.open_replace(),
                 Action::CloseFind => {
                     self.find.close();
                     self.focus_editor = true;
@@ -868,6 +872,14 @@ impl App {
                 Action::FindStep(delta) => {
                     self.find.step(delta);
                     self.reveal_current_match(ctx);
+                }
+                Action::ReplaceOne => ui::editor::find_replace_one(self, ctx),
+                Action::ReplaceAll => {
+                    let count = ui::editor::find_replace_all(self, ctx);
+                    if count > 0 {
+                        let s = self.prefs.language.strings();
+                        self.set_toast_info(fill(s.toast_replaced, &[("n", &count.to_string())]));
+                    }
                 }
 
                 Action::About => self.dialog = Dialog::About,
@@ -1187,8 +1199,9 @@ static SHORTCUTS: &[(KeyboardShortcut, Action)] = &[
     (keys::ZOOM_IN_EQUALS, Action::ZoomIn),
     (keys::ZOOM_OUT, Action::ZoomOut),
     (keys::ZOOM_RESET, Action::ZoomReset),
-    // 查找
+    // 查找 / 替换
     (keys::FIND, Action::OpenFind),
+    (keys::REPLACE, Action::OpenReplace),
     (keys::FIND_NEXT, Action::FindStep(1)),
     (keys::FIND_PREV, Action::FindStep(-1)),
     // Markdown 格式化
