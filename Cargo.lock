@@ -1552,9 +1552,9 @@ dependencies = [
 
 [[package]]
 name = "fonttide"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "155d96ec79670c032c5e4f3e88a141dc3405b1f0c1080f4fe4091a022028d800"
+checksum = "b45223ae6640ebd66b8591516bb0be252d228b81e195ed86242668126c7826f2"
 dependencies = [
  "sha2",
  "ttf-parser",
