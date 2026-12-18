@@ -15,7 +15,7 @@ use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::CodeTheme;
 
 use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform, RewriteOptions};
-use crate::document::{DocError, Document};
+use crate::document::{DiskConflict, DocError, Document};
 use crate::docx;
 use crate::fonts;
 use crate::i18n::{Language, fill};
@@ -101,6 +101,19 @@ impl AfterDiscard {
     }
 }
 
+/// 外部文件变化提示里用户做的选择。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalChoice {
+    /// 丢弃内存中的内容，从磁盘重新加载。
+    Reload,
+    /// 用编辑器里的内容覆盖磁盘上的外部修改。
+    Overwrite,
+    /// 什么都不改，继续编辑（冲突保留，下次保存会再问）。
+    Keep,
+    /// 文件已被删掉：另存为一个新路径。
+    SaveAs,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Dialog {
     #[default]
@@ -109,6 +122,12 @@ pub enum Dialog {
     Shortcuts,
     Discard {
         then: AfterDiscard,
+    },
+    /// 已打开的文件在磁盘上被外部改动 / 删除。
+    /// `saving` 表示这次是保存动作触发的，提示重点变成"要不要覆盖"。
+    ExternalChange {
+        conflict: DiskConflict,
+        saving: bool,
     },
     /// 「插入表格」弹窗的当前设置，每帧回写，关掉前一直留着。
     InsertTable(InsertTableState),
@@ -201,6 +220,8 @@ pub enum Action {
     SaveAs,
     /// 先保存，成功则继续执行原本被拦下的那件事。
     SaveAndProceed(AfterDiscard),
+    /// 外部文件变化的提示框里选了怎么办。
+    ResolveExternal(ExternalChoice),
     ExportHtml,
     ExportDocx,
     /// 打开「导出为文章 HTML」弹窗。
@@ -452,6 +473,21 @@ impl App {
 
     // ---------------------------------------------------------------- 文件
 
+    /// 装进一份新文档：清掉与旧正文绑定的缓存，让派生数据下一帧重算。
+    fn install_document(&mut self, document: Document) {
+        self.doc = document;
+        // 换了正文，预览缓存必须清掉，否则会显示上一个文件的渲染结果
+        self.cache = CommonMarkCache::default();
+        self.mermaid.clear();
+        self.math.borrow_mut().clear();
+        self.text_version = self.text_version.wrapping_add(1);
+        self.reveal = Some(Reveal {
+            char_start: 0,
+            char_end: 0,
+        });
+        self.focus_editor = true;
+    }
+
     fn load_path(&mut self, path: PathBuf) {
         // 转成绝对路径：命令行传 `demo.md` 时 cwd 一变，最近文件列表就失效了
         let path = path.canonicalize().unwrap_or(path);
@@ -460,17 +496,7 @@ impl App {
         match Document::open(&path) {
             Ok(document) => {
                 let lossy = document.lossy;
-                self.doc = document;
-                // 换了文档，预览缓存必须清掉，否则会显示上一个文件的渲染结果
-                self.cache = CommonMarkCache::default();
-                self.mermaid.clear();
-                self.math.borrow_mut().clear();
-                self.text_version = self.text_version.wrapping_add(1);
-                self.reveal = Some(Reveal {
-                    char_start: 0,
-                    char_end: 0,
-                });
-                self.focus_editor = true;
+                self.install_document(document);
                 self.prefs.touch_recent(&path);
 
                 let shown = path.display().to_string();
@@ -481,6 +507,48 @@ impl App {
                 }
             }
             Err(err) => self.set_toast_error(err.message(s)),
+        }
+    }
+
+    /// 外部改动提示里选了「从磁盘重新加载」：丢弃内存版本，重新读盘。
+    fn reload_from_disk(&mut self) {
+        let Some(path) = self.doc.path.clone() else {
+            return;
+        };
+        let s = self.prefs.language.strings();
+        let mut fresh = self.doc.clone();
+        match fresh.reload() {
+            Ok(()) => {
+                let lossy = fresh.lossy;
+                self.install_document(fresh);
+                let shown = path.display().to_string();
+                if lossy {
+                    self.set_toast_error(fill(s.toast_lossy_open, &[("path", &shown)]));
+                } else {
+                    self.set_toast_info(fill(s.toast_reloaded, &[("path", &shown)]));
+                }
+            }
+            Err(err) => {
+                // 重新加载失败（文件可能又被删了）：冲突还在，下一帧再提示一次
+                self.doc.conflict_shown = false;
+                self.set_toast_error(err.message(s));
+            }
+        }
+    }
+
+    /// 每帧看一眼磁盘：发现外部改动且当前没有别的弹窗时，提示用户处理。
+    fn poll_external_change(&mut self) {
+        self.doc.poll_disk();
+        if self.dialog == Dialog::None {
+            if let Some(conflict) = self.doc.conflict {
+                if !self.doc.conflict_shown {
+                    self.doc.conflict_shown = true;
+                    self.dialog = Dialog::ExternalChange {
+                        conflict,
+                        saving: false,
+                    };
+                }
+            }
         }
     }
 
@@ -540,6 +608,19 @@ impl App {
             s.toast_image_inserted,
             &[("path", &path.display().to_string())],
         ));
+    }
+
+    /// 保存入口：磁盘上有未处理的外部改动时先问清楚，别悄悄覆盖掉别人的内容。
+    fn request_save(&mut self) {
+        if let Some(conflict) = self.doc.conflict {
+            self.doc.conflict_shown = true;
+            self.dialog = Dialog::ExternalChange {
+                conflict,
+                saving: true,
+            };
+        } else {
+            self.save(false);
+        }
     }
 
     pub fn save(&mut self, force_dialog: bool) {
@@ -786,17 +867,43 @@ impl App {
                     }
                 }
                 Action::ClearRecent => self.prefs.recent.clear(),
-                Action::Save => self.save(false),
+                Action::Save => self.request_save(),
                 Action::SaveAs => self.save(true),
                 Action::SaveAndProceed(then) => {
-                    self.save(false);
-                    if !self.doc.dirty {
-                        // 保存成功才关掉确认框；取消保存或写入失败时留在原地，
-                        // 让用户还能改选「放弃改动 / 取消」。
-                        self.dialog = Dialog::None;
-                        actions.push(then.force_action());
+                    if self.doc.conflict.is_some() {
+                        // 外部改动还没解决：先让用户决定，原先"保存后继续"的动作暂停。
+                        self.request_save();
+                    } else {
+                        self.save(false);
+                        if !self.doc.dirty {
+                            // 保存成功才关掉确认框；取消保存或写入失败时留在原地，
+                            // 让用户还能改选「放弃改动 / 取消」。
+                            self.dialog = Dialog::None;
+                            actions.push(then.force_action());
+                        }
                     }
                 }
+                Action::ResolveExternal(choice) => match choice {
+                    ExternalChoice::Reload => {
+                        self.dialog = Dialog::None;
+                        self.reload_from_disk();
+                    }
+                    ExternalChoice::Overwrite => {
+                        self.dialog = Dialog::None;
+                        // 允许重新提示：写入成功会清掉冲突，失败则下一帧再问
+                        self.doc.conflict_shown = false;
+                        self.save(false);
+                    }
+                    ExternalChoice::Keep => {
+                        // 冲突留在 doc 里：下次保存还会问，避免不知不觉覆盖外部内容
+                        self.dialog = Dialog::None;
+                    }
+                    ExternalChoice::SaveAs => {
+                        self.dialog = Dialog::None;
+                        self.doc.conflict_shown = false;
+                        self.save(true);
+                    }
+                },
                 Action::ExportHtml => self.export_html(),
                 Action::ExportDocx => self.export_docx(),
                 Action::ExportArticleHtml => {
@@ -1108,6 +1215,7 @@ impl eframe::App for App {
         self.sync_zoom(&ctx);
         self.sync_code_theme(&ctx);
         self.poll_dropped_files(&ctx, &mut actions);
+        self.poll_external_change();
         self.handle_shortcuts(&ctx, &mut actions);
         self.handle_close_request(&ctx);
         self.rebuild_derived();
@@ -1443,6 +1551,92 @@ mod tests {
             "before edited"
         );
 
+        let _ = std::fs::remove_file(&file);
+    }
+
+    fn app_with(doc: Document, ctx: &Context) -> App {
+        App {
+            doc,
+            prefs: Preferences::default(),
+            cache: CommonMarkCache::default(),
+            mermaid: mermaid::MermaidCache::default(),
+            math: Rc::new(RefCell::new(math::MathCache::default())),
+            code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
+            dialog: Dialog::None,
+            find: FindState::default(),
+            headings: Vec::new(),
+            stats: Stats::default(),
+            cursor_line: 0,
+            cursor_col: 0,
+            text_version: 1,
+            derived_version: 0,
+            toast: None,
+            focus_editor: false,
+            reveal: None,
+            bypass_guard: false,
+            last_title: None,
+            font_path: None,
+            screenshot: None,
+        }
+    }
+
+    /// 外部改动还没处理时保存，必须先问用户，不能悄悄覆盖磁盘内容。
+    #[test]
+    fn save_with_pending_conflict_asks_before_overwriting() {
+        let ctx = Context::default();
+        let file =
+            std::env::temp_dir().join(format!("markview-external-save-{}.md", std::process::id()));
+        std::fs::write(&file, "before").unwrap();
+        let mut doc = Document::open(&file).unwrap();
+        std::fs::write(&file, "external change").unwrap();
+        assert_eq!(doc.poll_disk(), Some(DiskConflict::Modified));
+
+        let mut app = app_with(doc, &ctx);
+        app.handle_actions(&ctx, vec![Action::Save]);
+        assert_eq!(
+            app.dialog,
+            Dialog::ExternalChange {
+                conflict: DiskConflict::Modified,
+                saving: true
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "external change",
+            "用户还没选，磁盘内容不能被覆盖"
+        );
+
+        app.handle_actions(
+            &ctx,
+            vec![Action::ResolveExternal(ExternalChoice::Overwrite)],
+        );
+        assert_eq!(app.dialog, Dialog::None);
+        assert_eq!(app.doc.conflict, None);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "before");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// 选「重新加载」：丢弃内存版本，正文换成磁盘上的新内容。
+    #[test]
+    fn reload_resolution_replaces_document_text() {
+        let ctx = Context::default();
+        let file = std::env::temp_dir().join(format!(
+            "markview-external-reload-{}.md",
+            std::process::id()
+        ));
+        std::fs::write(&file, "before").unwrap();
+        let mut doc = Document::open(&file).unwrap();
+        doc.text.push_str(" unsaved");
+        doc.dirty = true;
+        std::fs::write(&file, "external change").unwrap();
+        assert_eq!(doc.poll_disk(), Some(DiskConflict::Modified));
+
+        let mut app = app_with(doc, &ctx);
+        app.handle_actions(&ctx, vec![Action::ResolveExternal(ExternalChoice::Reload)]);
+        assert_eq!(app.dialog, Dialog::None);
+        assert_eq!(app.doc.text, "external change");
+        assert!(!app.doc.dirty);
+        assert_eq!(app.doc.conflict, None);
         let _ = std::fs::remove_file(&file);
     }
 }

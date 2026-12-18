@@ -199,6 +199,18 @@ pub struct Strings {
     pub discard_open_path: &'static str,
     pub discard_quit: &'static str,
 
+    // ---------------------------------------------------------------- 外部文件变动
+    pub external_title: &'static str,
+    /// `{name}` = 文件名。
+    pub external_body: &'static str,
+    /// `{name}` = 文件名。
+    pub external_missing_body: &'static str,
+    pub external_dirty_warning: &'static str,
+    pub external_save_warning: &'static str,
+    pub external_reload: &'static str,
+    pub external_overwrite: &'static str,
+    pub external_keep: &'static str,
+
     // ---------------------------------------------------------------- 插入
     pub insert_table_title: &'static str,
     pub insert_table_rows: &'static str,
@@ -294,6 +306,8 @@ pub struct Strings {
     // ---------------------------------------------------------------- 提示条 / 错误
     /// `{path}`
     pub toast_opened: &'static str,
+    /// `{path}`
+    pub toast_reloaded: &'static str,
     /// `{path}`
     pub toast_file_not_found: &'static str,
     /// `{path}`
@@ -528,6 +542,15 @@ static EN: Strings = Strings {
     discard_open_path: "Continuing opens another file and discards the current content.",
     discard_quit: "Continuing quits the app; unsaved content will be lost.",
 
+    external_title: "File changed on disk",
+    external_body: "“{name}” was changed outside MarkView.",
+    external_missing_body: "“{name}” no longer exists on disk.",
+    external_dirty_warning: "You have unsaved changes; reloading will discard them.",
+    external_save_warning: "Saving now will overwrite the external changes.",
+    external_reload: "Reload from disk",
+    external_overwrite: "Overwrite with my version",
+    external_keep: "Keep editing",
+
     insert_table_title: "Insert table",
     insert_table_rows: "Rows",
     insert_table_cols: "Columns",
@@ -602,6 +625,7 @@ static EN: Strings = Strings {
     no_path_placeholder: "(not saved yet)",
 
     toast_opened: "Opened {path}",
+    toast_reloaded: "Reloaded {path}",
     toast_file_not_found: "File not found: {path}",
     toast_lossy_open: "{path} is not valid UTF-8; opened with replacement characters",
     toast_new_doc: "New blank document",
@@ -790,6 +814,15 @@ static ZH: Strings = Strings {
     discard_open_path: "继续会打开新文件，并丢弃当前内容。",
     discard_quit: "继续会退出程序，未保存的内容会丢失。",
 
+    external_title: "文件已被外部修改",
+    external_body: "「{name}」在 MarkView 之外被修改了。",
+    external_missing_body: "「{name}」在磁盘上已不存在（被删除或移走了）。",
+    external_dirty_warning: "你有未保存的修改，重新加载会丢失这些修改。",
+    external_save_warning: "现在保存会覆盖磁盘上的外部修改。",
+    external_reload: "从磁盘重新加载",
+    external_overwrite: "用我的版本覆盖",
+    external_keep: "继续编辑",
+
     insert_table_title: "插入表格",
     insert_table_rows: "行数",
     insert_table_cols: "列数",
@@ -864,6 +897,7 @@ static ZH: Strings = Strings {
     no_path_placeholder: "（尚未保存）",
 
     toast_opened: "已打开 {path}",
+    toast_reloaded: "已重新加载 {path}",
     toast_file_not_found: "找不到文件：{path}",
     toast_lossy_open: "{path} 不是合法的 UTF-8，已按有损方式打开",
     toast_new_doc: "已新建空白文档",

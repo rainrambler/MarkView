@@ -3,8 +3,11 @@
 //! 这里不产出任何面向用户的句子 —— 错误以 [`DocError`] 的形式返回，由调用方
 //! 按当前界面语言渲染成文案，这样模型层不用知道用户在说哪国话。
 
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::i18n::{Strings, fill};
 
@@ -12,6 +15,40 @@ use crate::i18n::{Strings, fill};
 ///
 /// 放在这里而不是散在对话框代码里，是为了让打开和保存两边永远不会对不上。
 pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "txt"];
+
+/// 磁盘冲突的种类：文件在外部被改写，或者干脆被删掉 / 移走。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiskConflict {
+    Modified,
+    Missing,
+}
+
+/// 上次与磁盘同步时的指纹。
+///
+/// 时间戳 + 长度用来做廉价的第一道筛查；只有它们变了才去读文件比对内容哈希，
+/// 这样「touch 了一下但内容没变」不会误报，也不必每帧把整个文件读进来。
+#[derive(Debug, Clone, Copy)]
+struct DiskStamp {
+    modified: Option<SystemTime>,
+    len: u64,
+    hash: u64,
+}
+
+fn hash_bytes(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// 用刚读到 / 刚写出的原始字节建立指纹（哈希必须针对磁盘上的原始字节，
+/// 而不是归一化成 LF 之后的正文）。
+fn stamp_of(path: &Path, bytes: &[u8]) -> DiskStamp {
+    DiskStamp {
+        modified: fs::metadata(path).ok().and_then(|m| m.modified().ok()),
+        len: bytes.len() as u64,
+        hash: hash_bytes(bytes),
+    }
+}
 
 /// 读写失败的原因。
 #[derive(Debug)]
@@ -81,6 +118,12 @@ pub struct Document {
     pub had_bom: bool,
     /// 原文件不是合法 UTF-8，内容是用替换字符读取的（保存会丢信息）。
     pub lossy: bool,
+    /// 上次打开 / 保存时磁盘文件的指纹；`None` 表示未命名、无需监视。
+    disk: Option<DiskStamp>,
+    /// 检测到外部改动后一直保留，直到用户重新加载或覆盖写回。
+    pub conflict: Option<DiskConflict>,
+    /// 这次冲突是否已经弹过提示，避免每帧重复弹窗。
+    pub conflict_shown: bool,
 }
 
 impl Default for Document {
@@ -99,6 +142,9 @@ impl Document {
             line_ending: LineEnding::Lf,
             had_bom: false,
             lossy: false,
+            disk: None,
+            conflict: None,
+            conflict_shown: false,
         }
     }
 
@@ -134,12 +180,15 @@ impl Document {
         }
 
         Ok(Self {
-            path: Some(path),
+            path: Some(path.clone()),
             text,
             dirty: false,
             line_ending,
             had_bom,
             lossy,
+            disk: Some(stamp_of(&path, &bytes)),
+            conflict: None,
+            conflict_shown: false,
         })
     }
 
@@ -173,9 +222,69 @@ impl Document {
         })?;
 
         self.path = Some(path.to_path_buf());
+        self.disk = Some(stamp_of(path, out.as_bytes()));
+        // 写回成功就说明冲突已经按用户的选择解决了
+        self.conflict = None;
+        self.conflict_shown = false;
         self.dirty = false;
         // 已经按 UTF-8 重新写回，丢失的信息无法找回但状态要如实反映
         self.lossy = false;
+        Ok(())
+    }
+
+    /// 检查磁盘文件是否被外部改动或删除。返回 `Some` 只发生在冲突第一次出现时，
+    /// 之后一直保留在 `conflict` 里等用户处理，不会每帧重复报。
+    pub fn poll_disk(&mut self) -> Option<DiskConflict> {
+        if self.conflict.is_some() {
+            return None;
+        }
+        let Some(path) = self.path.clone() else {
+            return None;
+        };
+        let Some(stamp) = self.disk else {
+            return None;
+        };
+
+        let meta = match fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(_) => {
+                self.conflict = Some(DiskConflict::Missing);
+                return self.conflict;
+            }
+        };
+        let modified = meta.modified().ok();
+        if modified == stamp.modified && meta.len() == stamp.len {
+            return None;
+        }
+
+        // 元数据变了也可能是"只改了时间戳"或内容最终相同的原子替换：
+        // 读一次文件比对内容，确认真的变了再打扰用户。
+        match fs::read(&path) {
+            Ok(bytes) if hash_bytes(&bytes) == stamp.hash => {
+                self.disk = Some(DiskStamp {
+                    modified,
+                    len: meta.len(),
+                    hash: stamp.hash,
+                });
+                None
+            }
+            Ok(_) => {
+                self.conflict = Some(DiskConflict::Modified);
+                self.conflict
+            }
+            Err(_) => {
+                self.conflict = Some(DiskConflict::Missing);
+                self.conflict
+            }
+        }
+    }
+
+    /// 放弃当前内容，从磁盘重新读取（同时清掉冲突状态）。
+    pub fn reload(&mut self) -> Result<(), DocError> {
+        let Some(path) = self.path.clone() else {
+            return Err(DocError::NoPath);
+        };
+        *self = Self::open(&path)?;
         Ok(())
     }
 
@@ -201,5 +310,97 @@ impl Document {
             .as_ref()
             .and_then(|p| p.parent())
             .map(Path::to_path_buf)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::File;
+    use std::time::Duration;
+
+    fn temp_file(name: &str, content: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("markview-disk-{}-{name}.md", std::process::id()));
+        fs::write(&path, content).expect("临时文件应当写成功");
+        path
+    }
+
+    #[test]
+    fn external_write_is_detected_once_and_stays_pending() {
+        let path = temp_file("modified", "before");
+        let mut doc = Document::open(&path).unwrap();
+        assert_eq!(doc.poll_disk(), None);
+
+        // 长度不同，元数据一定变；即便文件系统时间戳精度很粗也能测到
+        fs::write(&path, "external change").unwrap();
+        assert_eq!(doc.poll_disk(), Some(DiskConflict::Modified));
+        // 只报一次：冲突留着等用户处理，不每帧重复弹
+        assert_eq!(doc.poll_disk(), None);
+        assert_eq!(doc.conflict, Some(DiskConflict::Modified));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn touch_with_same_content_is_not_reported() {
+        let path = temp_file("touched", "same content");
+        let mut doc = Document::open(&path).unwrap();
+
+        // 强制改时间戳但内容一字不改
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(SystemTime::now() + Duration::from_secs(10))
+            .unwrap();
+        drop(file);
+
+        assert_eq!(doc.poll_disk(), None);
+        assert_eq!(doc.conflict, None);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn save_refreshes_the_fingerprint() {
+        let path = temp_file("saved", "before");
+        let mut doc = Document::open(&path).unwrap();
+        doc.text.push_str(" local edit");
+        doc.dirty = true;
+        doc.save().unwrap();
+
+        assert_eq!(doc.poll_disk(), None, "自己刚写的文件不该被当成外部改动");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "before local edit");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn deleted_file_is_reported_as_missing() {
+        let path = temp_file("deleted", "hello");
+        let mut doc = Document::open(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+
+        assert_eq!(doc.poll_disk(), Some(DiskConflict::Missing));
+        assert_eq!(doc.conflict, Some(DiskConflict::Missing));
+    }
+
+    #[test]
+    fn reload_discards_local_edits_and_clears_conflict() {
+        let path = temp_file("reloaded", "before");
+        let mut doc = Document::open(&path).unwrap();
+        doc.text.push_str(" unsaved");
+        doc.dirty = true;
+        fs::write(&path, "external version").unwrap();
+        assert_eq!(doc.poll_disk(), Some(DiskConflict::Modified));
+
+        doc.reload().unwrap();
+        assert_eq!(doc.text, "external version");
+        assert!(!doc.dirty);
+        assert_eq!(doc.conflict, None);
+        assert_eq!(doc.poll_disk(), None);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn untitled_document_has_nothing_to_poll() {
+        let mut doc = Document::untitled();
+        assert_eq!(doc.poll_disk(), None);
+        assert!(doc.reload().is_err());
     }
 }

@@ -62,6 +62,9 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   images. Risky items (local or `data:` images) are listed before copying. No shortcut key.
 - Recent-files list, drag and drop, and `markview notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
+- **External change detection**: if an open file is edited or deleted elsewhere, you're asked to
+  reload from disk, overwrite it with your version, or keep editing. Unresolved conflicts are
+  confirmed again before saving, so external edits are never silently overwritten.
 
 **Interface**
 - Outline sidebar; clicking a heading jumps to that line (and `#` inside fenced code blocks is

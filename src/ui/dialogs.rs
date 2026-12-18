@@ -3,9 +3,11 @@
 use egui::{Context, Modal, RichText, Ui};
 
 use crate::app::{
-    Action, AfterDiscard, App, AdaptSourceState, Dialog, ExportArticleState, InsertTableState,
+    Action, AdaptSourceState, AfterDiscard, App, Dialog, ExportArticleState, ExternalChoice,
+    InsertTableState,
 };
 use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform, analyze, rewrite_source};
+use crate::document::DiskConflict;
 use crate::i18n::{Strings, fill};
 use crate::insert::TableAlign;
 use crate::shortcuts::fill_keys;
@@ -33,6 +35,12 @@ pub fn show(app: &mut App, ctx: &Context, actions: &mut Vec<Action>) {
                 actions.push(then.force_action());
             }
         },
+        Dialog::ExternalChange { conflict, saving } => {
+            if let Some(choice) = external_change(app, ctx, conflict, saving) {
+                app.dialog = Dialog::None;
+                actions.push(Action::ResolveExternal(choice));
+            }
+        }
         Dialog::InsertTable(mut state) => match insert_table(app, ctx, &mut state) {
             TableChoice::None => app.dialog = Dialog::InsertTable(state),
             TableChoice::Cancel => app.dialog = Dialog::None,
@@ -472,4 +480,68 @@ fn describe(then: &AfterDiscard, s: &Strings) -> &'static str {
         AfterDiscard::OpenPath(_) => s.discard_open_path,
         AfterDiscard::Quit => s.discard_quit,
     }
+}
+
+/// 外部文件变动提示。返回 `None` 表示还没点任何按钮。
+fn external_change(
+    app: &App,
+    ctx: &Context,
+    conflict: DiskConflict,
+    saving: bool,
+) -> Option<ExternalChoice> {
+    let s = app.prefs.language.strings();
+    let mut choice = None;
+
+    let response =
+        Modal::new(egui::Id::unique("markview.dialog.external_change")).show(ctx, |ui| {
+            ui.set_max_width(430.0);
+            ui.heading(s.external_title);
+            ui.add_space(8.0);
+
+            let body = match conflict {
+                DiskConflict::Modified => s.external_body,
+                DiskConflict::Missing => s.external_missing_body,
+            };
+            ui.label(fill(body, &[("name", &app.doc.display_name(s))]));
+            if saving {
+                ui.add_space(4.0);
+                ui.label(RichText::new(s.external_save_warning).small().weak());
+            } else if app.doc.dirty {
+                ui.add_space(4.0);
+                ui.label(RichText::new(s.external_dirty_warning).small().weak());
+            }
+            ui.add_space(16.0);
+
+            ui.horizontal(|ui| {
+                if conflict == DiskConflict::Missing {
+                    // 文件已经没了，"重新加载"没有意义：让用户另存一份
+                    if ui.button(s.dialog_save_as_title).clicked() {
+                        choice = Some(ExternalChoice::SaveAs);
+                    }
+                } else if ui.button(s.external_reload).clicked() {
+                    choice = Some(ExternalChoice::Reload);
+                }
+                if ui.button(s.external_overwrite).clicked() {
+                    choice = Some(ExternalChoice::Overwrite);
+                }
+                if ui
+                    .button(if saving {
+                        s.discard_cancel
+                    } else {
+                        s.external_keep
+                    })
+                    .clicked()
+                {
+                    choice = Some(ExternalChoice::Keep);
+                }
+            });
+        });
+
+    if choice.is_some() {
+        return choice;
+    }
+    if response.should_close() {
+        return Some(ExternalChoice::Keep);
+    }
+    None
 }
