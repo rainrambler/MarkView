@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# 把 MarkView 打包成 macOS 的 .app。
+# 把 LiteSee 打包成 macOS 的 .app。
 #
 # 为什么需要这一步：macOS 忽略窗口级别的图标设置，Dock 和 Finder 只认 bundle 里
 # CFBundleIconFile 指定的 .icns。所以 `cargo run` 出来的程序在 Dock 里是通用图标，
 # 只有装进 bundle 才会显示我们画的图标。
 #
 #   用法：packaging/build-app.sh
-#   产物：dist/MarkView.app
+#   产物：dist/LiteSee.app
 #
 # 可用环境变量覆盖：BUNDLE_ID（默认是个占位值，发布前请改成自己的反域名）。
 
@@ -17,9 +17,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # 应用名和可执行文件名必须和 Cargo.toml 里的 package 名对得上，
 # 否则下面 cp 的时候会找不到文件（这里以前就踩过一次）。
-APP_NAME="MarkView"
-BIN_NAME="markview"
-BUNDLE_ID="${BUNDLE_ID:-com.example.markview}"
+APP_NAME="LiteSee"
+BIN_NAME="litesee"
+BUNDLE_ID="${BUNDLE_ID:-com.example.litesee}"
 
 # 版本号只认 Cargo.toml，免得两处各写一份然后慢慢对不上
 VERSION="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -n 1)"

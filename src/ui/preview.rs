@@ -124,7 +124,7 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
             })
             .show(ui, |ui| {
             ScrollArea::vertical()
-                .id_salt("markview.preview.scroll")
+                .id_salt("litesee.preview.scroll")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let viewer = || {
@@ -333,7 +333,7 @@ fn closes_fence(trimmed: &str, ch: u8, open_len: usize) -> bool {
 ///
 /// 每段套一个独立的 `ui` id（`push_id`）之后，段内的编号再怎么重复也不会共用状态。
 fn show_segment<R>(ui: &mut Ui, index: usize, render: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.push_id(("markview.preview.segment", index), render)
+    ui.push_id(("litesee.preview.segment", index), render)
         .inner
 }
 

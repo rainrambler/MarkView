@@ -1,11 +1,11 @@
-# MarkView
+# LiteSee
 
 [English](README.md) · **简体中文**
 
 一个用 Rust 写的原生 Markdown 编辑器 / 查看器：**左边写源码，右边实时渲染**。
 不需要 Node、不需要浏览器、不套系统 WebView —— 编译出来就是一个可直接双击运行的二进制。
 
-![MarkView 打开一篇 Markdown 文档，左边编辑、右边实时预览](assets/screenshots/app.png)
+![LiteSee 打开一篇 Markdown 文档，左边编辑、右边实时预览](assets/screenshots/app.png)
 
 ```bash
 cargo run                     # 打开空白文档
@@ -65,7 +65,7 @@ cargo run -- 笔记.md           # 直接打开指定文件（也支持把文件
   编辑器；也可保存为 `.html`。按平台规则处理外链（公众号降级为可见网址）、脚注（内联）、
   代码块（syntect 内联着色）、公式与 Mermaid（烘成图片），本地图片/内嵌图片等风险项会在
   弹窗里列出。公众号默认 PNG 公式，知乎默认 SVG
-- 最近打开列表、拖放文件、`markview 文件.md` 命令行传参
+- 最近打开列表、拖放文件、`litesee 文件.md` 命令行传参
 - 未保存改动在关窗 / 换文件前会拦下来确认
 - **外部改动提醒**：已打开的文件若在别处被修改或删除，会提示你选择「从磁盘重新加载 /
   用我的版本覆盖 / 继续编辑」；冲突未解决时保存会再次确认，不会悄悄覆盖外部内容
@@ -106,9 +106,9 @@ macOS 上是 ⌘，其他平台 `Command` 对应 Ctrl。
 
 ```bash
 git clone <本仓库>
-cd markview
+cd litesee
 cargo build --release
-./target/release/markview
+./target/release/litesee
 ```
 
 或者装进 `PATH`：
@@ -123,18 +123,18 @@ macOS 忽略窗口级别的图标，Dock 和 Finder 只认 `.app` bundle 里 `CF
 `.icns`。想要图标就得打成 bundle：
 
 ```bash
-packaging/build-app.sh          # -> dist/MarkView.app
+packaging/build-app.sh          # -> dist/LiteSee.app
 ```
 
 ### Windows 可执行文件图标
 
 资源管理器读的是**可执行文件自己的资源**，所以图标必须在链接期就写进 exe ——
 `main.rs` 里的 `ViewportBuilder::with_icon` 只管标题栏和任务栏，没有任何运行时接口能改
-exe 文件本身的图标。这件事由 `build.rs` 完成：它把 `assets/markview.rc` 编成资源，
+exe 文件本身的图标。这件事由 `build.rs` 完成：它把 `assets/litesee.rc` 编成资源，
 而那份脚本指向 `assets/AppIcon.ico`。
 
 ```powershell
-cargo build --release           # target/release/markview.exe 里已经带图标了
+cargo build --release           # target/release/litesee.exe 里已经带图标了
 ```
 
 和其他图标一样，`.ico` 也是画出来的，不是手绘或从设计工具导出的：
@@ -146,19 +146,35 @@ cargo run --release --example make_icon    # 重写 assets/AppIcon.ico（macOS �
 ### Windows 发布包
 
 ```powershell
-pwsh -File packaging/build-release.ps1      # -> dist/markview-<版本>-<target>.zip
+pwsh -File packaging/build-release.ps1      # -> dist/litesee-<版本>-<target>.zip
 ```
 
 脚本用 `--locked` 构建，发现 exe 里没有图标资源就拒绝打包，最后产出 zip 和一份
 `sha256sum -c` 认的 `SHA256SUMS.txt`。macOS 的产物走 `packaging/build-app.sh`。
+
+### Microsoft Store（MSIX）
+
+```powershell
+pwsh -File packaging/msix/build-msix.ps1 -PackageVersion 1.0.0.0
+# -> dist/msix/LiteSee_<版本>_<arch>.msixupload（推荐上传）和 .msix
+```
+
+清单产品标识已预置为 `VeriToken.LiteSee` / `CN=6A789E0F-E2A4-4AA3-BF18-D79400E7AEA4` /
+`VeriToken`（别的账号用 `-IdentityName` / `-Publisher` / `-PublisherDisplayName` 覆盖）。脚本按
+`packaging/msix/Package.appxmanifest.in` 展开清单，为 `scale-*` / `targetsize-*` 图标集生成
+`resources.pri`，调用 MakeAppx 打包并解包回读校验。提交给商店的包由 Microsoft 重签，不需要自备
+代码签名证书。版本规则、本机侧载测试与提交流程见 `packaging/msix/README.md`；商店文案、图标与
+隐私政策在 `packaging/store/`。`cargo run --release --example make_icon` 会同时重绘 MSIX 图标和
+300×300 商店图标。
 
 ## 代码结构
 
 ```
 build.rs          构建脚本：把 Windows 图标资源链进 exe（见上）
 examples/
-  make_icon.rs    用代码画出每个尺寸的图标，含多尺寸 .ico
+  make_icon.rs    用代码画出每个尺寸的图标：多尺寸 .ico、.icns、MSIX / 商店图标
 assets/           生成出来的图标：AppIcon.ico（Windows）/ AppIcon.icns（macOS）/ PNG 母版
+packaging/        macOS 应用包、Windows zip、MSIX 打包（packaging/msix）与商店素材（packaging/store）
 src/
   main.rs          入口：窗口选项、拖放支持、渲染后端选择
   app.rs           应用状态机：Action 队列、主循环、快捷键表
@@ -289,11 +305,11 @@ Ubuntu Light 只有 1.15em），而 epaint 混排时是"本字体 ascent + 行�
 不依赖系统截屏：
 
 ```bash
-MARKVIEW_SCREENSHOT=/tmp/shot.png cargo run -- demo.md
+LITESEE_SCREENSHOT=/tmp/shot.png cargo run -- demo.md
 ```
 
 程序会在界面稳定几帧后把窗口内容写成 PNG 然后自己退出。
-图片是异步解码的，如果文档里挂着大图，用 `MARKVIEW_SCREENSHOT_FRAMES=120` 多等几帧再截。
+图片是异步解码的，如果文档里挂着大图，用 `LITESEE_SCREENSHOT_FRAMES=120` 多等几帧再截。
 
 ## Windows 上的渲染后端
 
@@ -307,7 +323,7 @@ eframe 默认的 wgpu 后端在 Windows 上会把 **Vulkan** 也列进候选，�
 不参与这个抽奖。想手动指定后端时照旧可以覆盖：
 
 ```powershell
-$env:WGPU_BACKEND="gl"; .\markview.exe      # 或者 dx12 / vulkan
+$env:WGPU_BACKEND="gl"; .\litesee.exe      # 或者 dx12 / vulkan
 ```
 
 排查这类崩溃可以先看 Windows 事件查看器里的 "应用程序错误"，

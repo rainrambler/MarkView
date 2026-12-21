@@ -9,11 +9,11 @@
 // （`ShowWindow(GetConsoleWindow(), SW_HIDE)` 那种做法要多一份 windows-sys 依赖，
 // 而且控制台窗口还会先闪一下）。
 //
-// 为什么 debug 也一起藏：不藏的话，直接双击 `target\debug\markview.exe` 依然是两个窗口。
+// 为什么 debug 也一起藏：不藏的话，直接双击 `target\debug\litesee.exe` 依然是两个窗口。
 //
 // 代价（实测，都在 Windows / pwsh 上跑过）：
 // - 进程的标准句柄仍然从父进程继承，日志本身没丢 —— `Start-Process -Wait
-//   -RedirectStandardError out.txt` 能拿到 `[markview] screenshot written to ...`，
+//   -RedirectStandardError out.txt` 能拿到 `[litesee] screenshot written to ...`，
 //   截图钩子的 PNG 也照常写出来。
 // - 但 PowerShell / cmd 对 GUI 子系统的进程**不等它退出**就返回（实测 `& exe` 立刻
 //   返回 exit=0，进程 30 秒后才自己结束），所以 `2>` 这类重定向会提前收摊，那一行日志
@@ -26,8 +26,8 @@
 //! 原生 Markdown 编辑器 / 查看器。
 //!
 //! 用法：
-//!     markview              打开空文档
-//!     markview 笔记.md       直接打开指定文件
+//!     litesee              打开空文档
+//!     litesee 笔记.md       直接打开指定文件
 //!
 //! 打包成 macOS 应用（Dock 里才会有图标）：`packaging/build-app.sh`
 

@@ -321,7 +321,7 @@ mod tests {
 
     fn temp_file(name: &str, content: &str) -> PathBuf {
         let path =
-            std::env::temp_dir().join(format!("markview-disk-{}-{name}.md", std::process::id()));
+            std::env::temp_dir().join(format!("litesee-disk-{}-{name}.md", std::process::id()));
         fs::write(&path, content).expect("临时文件应当写成功");
         path
     }

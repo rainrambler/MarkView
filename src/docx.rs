@@ -696,13 +696,13 @@ impl<'a> Builder<'a> {
              <cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
              xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" \
              xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\
-             <dc:title>{}</dc:title><dc:creator>MarkView</dc:creator>\
-             <cp:lastModifiedBy>MarkView</cp:lastModifiedBy></cp:coreProperties>",
+             <dc:title>{}</dc:title><dc:creator>LiteSee</dc:creator>\
+             <cp:lastModifiedBy>LiteSee</cp:lastModifiedBy></cp:coreProperties>",
             escape_xml(title)
         );
         let app = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
             <Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">\
-            <Application>MarkView</Application></Properties>";
+            <Application>LiteSee</Application></Properties>";
 
         let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
         for (name, data) in [

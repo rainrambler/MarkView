@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn image_inside_document_directory_uses_a_relative_path() {
-        let dir = std::env::temp_dir().join(format!("markview-uri-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("litesee-uri-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let image = dir.join("my photo.png");
         std::fs::write(&image, b"png").expect("临时图片应当写成功");
@@ -183,10 +183,10 @@ mod tests {
 
     #[test]
     fn image_outside_document_directory_uses_an_absolute_uri() {
-        let dir = std::env::temp_dir().join(format!("markview-uri-other-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("litesee-uri-other-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let image =
-            std::env::temp_dir().join(format!("markview-outside-{}.png", std::process::id()));
+            std::env::temp_dir().join(format!("litesee-outside-{}.png", std::process::id()));
         std::fs::write(&image, b"png").expect("临时图片应当写成功");
 
         let dest = image_destination(&image, Some(&dir));

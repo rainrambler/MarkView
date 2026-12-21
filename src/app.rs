@@ -31,10 +31,10 @@ use crate::ui::find::FindState;
 /// 产品名。窗口标题、`About` 弹窗都引它，改名字只需要动这一处。
 ///
 /// 它同时也是 eframe 存偏好设置用的目录名，改了会让老用户的设置"失效"一次。
-pub const APP_NAME: &str = "MarkView";
+pub const APP_NAME: &str = "LiteSee";
 
 /// 偏好设置在 eframe storage 里的键。
-const PREFS_KEY: &str = "markview.preferences.v1";
+const PREFS_KEY: &str = "litesee.preferences.v1";
 
 /// 分栏时编辑区的最小宽度，按"分栏可用宽度"（扣掉大纲、状态栏之后）的比例算。
 /// 用比例而不是固定值，是为了窄窗口还能把编辑区拖窄，宽窗口又不会留一条挤到看不见的缝。
@@ -62,7 +62,7 @@ fn editor_default_size(available: f32) -> f32 {
 
 /// 编辑区 TextEdit 的稳定 Id。查找跳转、加粗等操作都要靠它读写光标状态。
 pub fn editor_id() -> egui::Id {
-    egui::Id::unique("markview.editor.text")
+    egui::Id::unique("litesee.editor.text")
 }
 
 /// 平台名用当前界面语言显示，菜单、文件名后缀、toast 共用一处。
@@ -290,15 +290,15 @@ pub struct Toast {
 
 /// 开发/验证用的截图钩子。
 ///
-/// 用法：`MARKVIEW_SCREENSHOT=/tmp/a.png markview demo.md`
+/// 用法：`LITESEE_SCREENSHOT=/tmp/a.png litesee demo.md`
 /// 程序会在界面稳定几帧后把窗口内容写成 PNG 然后自己退出。
 /// 存在的意义是在没有"屏幕录制"权限的机器上也能验收渲染效果
 /// （egui 的截图走的是应用自己的帧缓冲，不依赖系统截屏）。
 ///
-/// 等几帧是可以用 `MARKVIEW_SCREENSHOT_FRAMES` 调的：图片是异步解码的，
+/// 等几帧是可以用 `LITESEE_SCREENSHOT_FRAMES` 调的：图片是异步解码的，
 /// 文档里挂了张大图时默认的帧数可能不够，截出来就是空的（默认 30 帧约 0.5 秒）。
 ///
-/// 旧名字 `MDVIEWER_SCREENSHOT` 仍然认，免得老脚本突然失灵。
+/// 旧名字 `MARKVIEW_SCREENSHOT` / `MDVIEWER_SCREENSHOT` 仍然认，免得老脚本突然失灵。
 struct ScreenshotJob {
     path: PathBuf,
     /// 还要再等几帧，让 Markdown 缓存、图片加载都稳定下来。
@@ -308,10 +308,10 @@ struct ScreenshotJob {
     captured: Option<std::sync::mpsc::Receiver<Arc<egui::ColorImage>>>,
 }
 
-/// 截图钩子写到哪里去，从环境变量读。两个名字都认：新名字优先，
-/// 老名字（`MDVIEWER_SCREENSHOT`）留给已经写好脚本的人。
+/// 截图钩子写到哪里去，从环境变量读。新名字优先，
+/// 老名字（`MARKVIEW_SCREENSHOT` / `MDVIEWER_SCREENSHOT`）留给已经写好脚本的人。
 fn screenshot_path() -> Option<PathBuf> {
-    ["MARKVIEW_SCREENSHOT", "MDVIEWER_SCREENSHOT"]
+    ["LITESEE_SCREENSHOT", "MARKVIEW_SCREENSHOT", "MDVIEWER_SCREENSHOT"]
         .into_iter()
         .find_map(std::env::var_os)
         .map(PathBuf::from)
@@ -319,7 +319,8 @@ fn screenshot_path() -> Option<PathBuf> {
 
 /// 截图前等几帧。给图片解码留时间，别把预览截成一片空白。
 fn screenshot_frames() -> u32 {
-    std::env::var("MARKVIEW_SCREENSHOT_FRAMES")
+    std::env::var("LITESEE_SCREENSHOT_FRAMES")
+        .or_else(|_| std::env::var("MARKVIEW_SCREENSHOT_FRAMES"))
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(30)
@@ -425,7 +426,7 @@ impl App {
         // 把持久化的缩放系数推给 egui（之后由 egui 的 zoom_factor 当唯一事实来源）
         app.prefs.push_zoom_to(&cc.egui_ctx);
 
-        // 支持 `markview 笔记.md`
+        // 支持 `litesee 笔记.md`
         if let Some(arg) = std::env::args_os().nth(1) {
             let path = PathBuf::from(arg);
             if path.is_file() {
@@ -1131,7 +1132,7 @@ impl App {
             ToastKind::Error => visuals.error_fg_color,
         };
 
-        egui::Area::new(egui::Id::unique("markview.toast"))
+        egui::Area::new(egui::Id::unique("litesee.toast"))
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -46.0))
             .order(egui::Order::Foreground)
             .interactable(false)
@@ -1174,10 +1175,10 @@ impl App {
                 match image::RgbaImage::from_raw(width, height, bytes) {
                     Some(buffer) => match buffer.save(&path) {
                         // 日志是给开发者看的，不跟着界面语言走
-                        Ok(()) => eprintln!("[markview] screenshot written to {}", path.display()),
-                        Err(err) => eprintln!("[markview] could not save screenshot: {err}"),
+                        Ok(()) => eprintln!("[litesee] screenshot written to {}", path.display()),
+                        Err(err) => eprintln!("[litesee] could not save screenshot: {err}"),
                     },
-                    None => eprintln!("[markview] screenshot dimensions do not match pixel count"),
+                    None => eprintln!("[litesee] screenshot dimensions do not match pixel count"),
                 }
             }
             self.screenshot = None;
@@ -1225,13 +1226,13 @@ impl eframe::App for App {
         // 大纲和编辑区依次从左侧切走空间，剩下的给预览。
         ui::menu::show(self, ui, &mut actions);
 
-        egui::Panel::bottom("markview.status.bar")
+        egui::Panel::bottom("litesee.status.bar")
             .show(ui, |ui| ui::status::show(self, ui, &mut actions));
 
         let show_outline =
             self.prefs.show_outline && !matches!(self.prefs.view_mode, ViewMode::Preview);
         if show_outline {
-            egui::Panel::left("markview.outline.panel")
+            egui::Panel::left("litesee.outline.panel")
                 .resizable(true)
                 .default_size(230.0)
                 .min_size(160.0)
@@ -1252,7 +1253,7 @@ impl eframe::App for App {
                 // 每帧按当前分栏宽度重算：窗口缩放、大纲开关都会改变这两个值。
                 // 已记住的分栏宽度由 egui 的 PanelState 决定，这里的默认值只在没有记录时生效。
                 let available = ui.available_width();
-                egui::Panel::left("markview.editor.panel")
+                egui::Panel::left("litesee.editor.panel")
                     .resizable(true)
                     .default_size(editor_default_size(available))
                     .min_size(editor_min_size(available))
@@ -1437,7 +1438,7 @@ mod tests {
         }
 
         let ctx = Context::default();
-        let file = std::env::temp_dir().join(format!("markview-recent-{}.md", std::process::id()));
+        let file = std::env::temp_dir().join(format!("litesee-recent-{}.md", std::process::id()));
         std::fs::write(&file, "hello").expect("临时文件应当写成功");
 
         let mut app = App {
@@ -1506,7 +1507,7 @@ mod tests {
     fn save_and_continue_dismisses_dialog_after_save() {
         let ctx = Context::default();
         let file = std::env::temp_dir().join(format!(
-            "markview-save-continue-{}.md",
+            "litesee-save-continue-{}.md",
             std::process::id()
         ));
         std::fs::write(&file, "before").expect("临时文件应当写成功");
@@ -1585,7 +1586,7 @@ mod tests {
     fn save_with_pending_conflict_asks_before_overwriting() {
         let ctx = Context::default();
         let file =
-            std::env::temp_dir().join(format!("markview-external-save-{}.md", std::process::id()));
+            std::env::temp_dir().join(format!("litesee-external-save-{}.md", std::process::id()));
         std::fs::write(&file, "before").unwrap();
         let mut doc = Document::open(&file).unwrap();
         std::fs::write(&file, "external change").unwrap();
@@ -1621,7 +1622,7 @@ mod tests {
     fn reload_resolution_replaces_document_text() {
         let ctx = Context::default();
         let file = std::env::temp_dir().join(format!(
-            "markview-external-reload-{}.md",
+            "litesee-external-reload-{}.md",
             std::process::id()
         ));
         std::fs::write(&file, "before").unwrap();

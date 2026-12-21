@@ -1,5 +1,5 @@
 [package]
-name = "markview"
+name = "litesee"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
@@ -9,7 +9,7 @@ readme = "README.md"
 keywords = ["markdown", "editor", "viewer", "egui", "mermaid"]
 categories = ["gui", "text-editors", "visualization"]
 
-repository = "https://github.com/rainrambler/markview"
+repository = "https://github.com/rainrambler/litesee"
 
 [dependencies]
 # 窗口 + 渲染（wgpu/DX12 后端），persistence 用于记住窗口与偏好设置

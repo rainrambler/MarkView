@@ -1,5 +1,5 @@
 //! 用户偏好设置。整个结构体会被 serde 序列化进 eframe 的 storage
-//! （macOS 上是 `~/Library/Application Support/markview/`），
+//! （macOS 上是 `~/Library/Application Support/litesee/`），
 //! 所以**新增字段必须给它默认值**，否则老配置文件会反序列化失败。
 
 use std::path::{Path, PathBuf};
@@ -142,7 +142,7 @@ impl Preferences {
         self.recent.insert(0, path.to_path_buf());
         self.recent.truncate(MAX_RECENT);
 
-        // 注意：相对路径（比如 `markview foo.md`）的 parent() 是空路径而不是 None，
+        // 注意：相对路径（比如 `litesee foo.md`）的 parent() 是空路径而不是 None，
         // 直接存进去会让下次的"打开"对话框落在奇怪的地方。
         if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             self.last_dir = Some(dir.to_path_buf());

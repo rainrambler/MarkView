@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
     let App { prefs, doc, .. } = app;
     let s = prefs.language.strings();
 
-    egui::Panel::top("markview.menu.bar").show(ui, |ui| {
+    egui::Panel::top("litesee.menu.bar").show(ui, |ui| {
         MenuBar::new().ui(ui, |ui| {
             // ---------------------------------------------------------- 文件
             MenuButton::new(s.menu_file).ui(ui, |ui| {

@@ -1,4 +1,4 @@
-# MarkView
+# LiteSee
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -6,7 +6,7 @@ A native Markdown editor and viewer written in Rust: **source on the left, live 
 right**. No Node, no browser, no embedded webview — it builds into a single binary you can
 double-click.
 
-![MarkView showing a Markdown document split into an editor and a live preview](assets/screenshots/app.png)
+![LiteSee showing a Markdown document split into an editor and a live preview](assets/screenshots/app.png)
 
 ```bash
 cargo run                        # open a blank document
@@ -60,7 +60,7 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   Zhihu editor (or save it as `.html`). Platform rules flatten footnotes, downgrade external
   links to visible URLs for WeChat, colour code blocks inline, and bake formulas / Mermaid into
   images. Risky items (local or `data:` images) are listed before copying. No shortcut key.
-- Recent-files list, drag and drop, and `markview notes.md` on the command line.
+- Recent-files list, drag and drop, and `litesee notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 - **External change detection**: if an open file is edited or deleted elsewhere, you're asked to
   reload from disk, overwrite it with your version, or keep editing. Unresolved conflicts are
@@ -103,9 +103,9 @@ Rust **1.95 or newer** (the crate uses edition 2024).
 
 ```bash
 git clone <this repo>
-cd markview
+cd litesee
 cargo build --release
-./target/release/markview
+./target/release/litesee
 ```
 
 Or install it into your `PATH`:
@@ -120,7 +120,7 @@ macOS ignores window-level icons — the Dock and Finder only read `CFBundleIcon
 `.app` bundle. To get the real icon, build the bundle:
 
 ```bash
-packaging/build-app.sh          # -> dist/MarkView.app
+packaging/build-app.sh          # -> dist/LiteSee.app
 ```
 
 ### Windows executable icon
@@ -128,10 +128,10 @@ packaging/build-app.sh          # -> dist/MarkView.app
 Explorer takes the icon from the **executable's own resources**, so it has to be linked in at
 build time — `ViewportBuilder::with_icon` in `main.rs` only affects the title bar and taskbar, and
 nothing can change the file's icon at runtime. `build.rs` handles this by compiling
-`assets/markview.rc`, which references `assets/AppIcon.ico`:
+`assets/litesee.rc`, which references `assets/AppIcon.ico`:
 
 ```powershell
-cargo build --release           # target/release/markview.exe already carries the icon
+cargo build --release           # target/release/litesee.exe already carries the icon
 ```
 
 The `.ico` is generated from code like every other icon — it is never drawn by hand or exported
@@ -144,20 +144,38 @@ cargo run --release --example make_icon    # rewrites assets/AppIcon.ico (+ .icn
 ### Windows release package
 
 ```powershell
-pwsh -File packaging/build-release.ps1      # -> dist/markview-<version>-<target>.zip
+pwsh -File packaging/build-release.ps1      # -> dist/litesee-<version>-<target>.zip
 ```
 
 It builds with `--locked`, refuses to package an executable that has no icon resource, and
 writes the zip next to a `SHA256SUMS.txt` in `sha256sum -c` format. macOS artifacts come from
 `packaging/build-app.sh` instead.
 
+### Microsoft Store (MSIX)
+
+```powershell
+pwsh -File packaging/msix/build-msix.ps1 -PackageVersion 1.0.0.0
+# -> dist/msix/LiteSee_<version>_<arch>.msixupload (recommended) and .msix
+```
+
+The manifest identity is preset to `VeriToken.LiteSee` / `CN=6A789E0F-E2A4-4AA3-BF18-D79400E7AEA4`
+/ `VeriToken` (override with `-IdentityName`, `-Publisher`, `-PublisherDisplayName` for another
+account). The script fills the manifest from `packaging/msix/Package.appxmanifest.in`, generates
+`resources.pri` for the scale/targetsize icon set, packs with MakeAppx and reads the package back
+to verify it. Store submissions are re-signed by Microsoft, so no code-signing certificate is
+needed. See `packaging/msix/README.md` for version rules, local sideload testing and submission
+steps; Store copy, icons and the privacy policy live in `packaging/store/`.
+`cargo run --release --example make_icon` also regenerates the MSIX assets and the 300×300 Store
+tile.
+
 ## Project layout
 
 ```
 build.rs           Build script: links the Windows icon resource (see above)
 examples/
-  make_icon.rs     Draws every icon size from code, incl. the multi-size .ico
+  make_icon.rs     Draws every icon size from code: .ico, .icns, MSIX/Store assets
 assets/            Generated icons: AppIcon.ico (Windows), AppIcon.icns (macOS), PNG master
+packaging/         macOS bundle, Windows zip, MSIX build (packaging/msix) and Store listing (packaging/store)
 src/
   main.rs          Entry point: window options, drag-and-drop, render backend
   app.rs           Application state machine: action queue, main loop, shortcut table
@@ -294,7 +312,7 @@ Export as article HTML action, paste into the target editor and compare against 
 ## About CJK fonts
 
 egui ships Latin glyphs only, so CJK text renders as empty boxes unless a system font is added as
-a fallback. At startup MarkView walks a list of common paths (macOS → Linux → Windows) and takes
+a fallback. At startup LiteSee walks a list of common paths (macOS → Linux → Windows) and takes
 the first one that `skrifa` can parse. If none is found the app still runs — CJK text just shows
 as boxes — and never crashes.
 
@@ -314,12 +332,12 @@ You can verify rendering on a machine without screen-recording permission — eg
 through the app's own framebuffer rather than the OS:
 
 ```bash
-MARKVIEW_SCREENSHOT=/tmp/shot.png cargo run -- demo.md
+LITESEE_SCREENSHOT=/tmp/shot.png cargo run -- demo.md
 ```
 
 The app renders a few stable frames, writes the window contents to a PNG, and exits. Images
 decode asynchronously, so if the document embeds a large image, give it more frames with
-`MARKVIEW_SCREENSHOT_FRAMES=120`.
+`LITESEE_SCREENSHOT_FRAMES=120`.
 
 ## Render backend on Windows
 
@@ -333,7 +351,7 @@ So `pick_render_backend()` in `main.rs` pins the backend to **DX12** on Windows 
 that lottery. You can still override it by hand:
 
 ```powershell
-$env:WGPU_BACKEND="gl"; .\markview.exe      # or dx12 / vulkan
+$env:WGPU_BACKEND="gl"; .\litesee.exe      # or dx12 / vulkan
 ```
 
 When diagnosing this kind of crash, Windows Event Viewer → "Application Error" names the faulty

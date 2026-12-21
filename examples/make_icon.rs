@@ -461,7 +461,7 @@ fn main() {
     describe(&master);
 
     // Windows 那边资源管理器显示的是 exe 里嵌的图标资源，那份资源就是这个 .ico
-    // （由 build.rs + assets/markview.rc 交给链接器）。写完之后回读一遍核对结构 ——
+    // （由 build.rs + assets/litesee.rc 交给链接器）。写完之后回读一遍核对结构 ——
     // 只写不读的话，偏移量写错要等到"资源管理器里还是个通用图标"才发现，
     // 而那时候根本分不清是 ico 坏了还是构建脚本没生效。
     let ico = assets.join("AppIcon.ico");
@@ -492,6 +492,89 @@ fn main() {
     }
 
     write_sheet(&assets.join("preview_sheet.png"), &rendered);
+
+    // Microsoft Store：MSIX 清单引用的图标与商店 300×300 tile。和上面所有图标一样由代码渲染，
+    // 每个尺寸按自己的像素密度重新画（16/24/32 走简化字形，其余走完整分栏），不是拿大图缩。
+    write_msix_assets(&root);
+}
+
+// ---------------------------------------------------------------- MSIX / Microsoft Store 图标
+
+/// 输出文件（相对仓库根目录）与渲染尺寸。
+///
+/// 文件名里的 `scale-*` / `targetsize-*` 是 Windows 的资源限定符（qualifier）：外壳按当前
+/// 显示缩放选取对应的 PNG。清单里仍然只写不带限定符的路径（如 `Assets\Square44x44Logo.png`），
+/// 由 `resources.pri` 在运行时解析；所以不带限定符的基底文件也要有。
+///
+/// 300×300 那张是 Partner Center 商店页的 1:1 App tile icon（推荐项），不是清单资源。
+const MSIX_ASSETS: &[(&str, u32)] = &[
+    ("packaging/store/AppTileIcon_300x300.png", 300),
+    // Square44x44Logo：任务栏 / 开始菜单小图标
+    ("packaging/msix/Assets/Square44x44Logo.png", 44),
+    ("packaging/msix/Assets/Square44x44Logo.scale-100.png", 44),
+    ("packaging/msix/Assets/Square44x44Logo.scale-125.png", 55),
+    ("packaging/msix/Assets/Square44x44Logo.scale-150.png", 66),
+    ("packaging/msix/Assets/Square44x44Logo.scale-200.png", 88),
+    ("packaging/msix/Assets/Square44x44Logo.scale-400.png", 176),
+    // 任务栏的 targetsize 资源：Windows 直接按这些像素尺寸取图，不再按 scale 换算
+    (
+        "packaging/msix/Assets/Square44x44Logo.targetsize-16.png",
+        16,
+    ),
+    (
+        "packaging/msix/Assets/Square44x44Logo.targetsize-24.png",
+        24,
+    ),
+    (
+        "packaging/msix/Assets/Square44x44Logo.targetsize-32.png",
+        32,
+    ),
+    (
+        "packaging/msix/Assets/Square44x44Logo.targetsize-48.png",
+        48,
+    ),
+    (
+        "packaging/msix/Assets/Square44x44Logo.targetsize-256.png",
+        256,
+    ),
+    // Square150x150Logo：开始菜单磁贴
+    ("packaging/msix/Assets/Square150x150Logo.png", 150),
+    ("packaging/msix/Assets/Square150x150Logo.scale-100.png", 150),
+    ("packaging/msix/Assets/Square150x150Logo.scale-125.png", 188),
+    ("packaging/msix/Assets/Square150x150Logo.scale-150.png", 225),
+    ("packaging/msix/Assets/Square150x150Logo.scale-200.png", 300),
+    ("packaging/msix/Assets/Square150x150Logo.scale-400.png", 600),
+    // StoreLogo：清单 Properties/Logo（应用列表、设置里的小图标）
+    ("packaging/msix/Assets/StoreLogo.png", 50),
+    ("packaging/msix/Assets/StoreLogo.scale-100.png", 50),
+    ("packaging/msix/Assets/StoreLogo.scale-125.png", 63),
+    ("packaging/msix/Assets/StoreLogo.scale-150.png", 75),
+    ("packaging/msix/Assets/StoreLogo.scale-200.png", 100),
+    ("packaging/msix/Assets/StoreLogo.scale-400.png", 200),
+];
+
+/// 渲染并写出 MSIX 图标。同尺寸只渲染一次。
+fn write_msix_assets(root: &Path) {
+    // 16/32/48/256 已经在主流程里渲染过，这里不重复用缓存表，直接重画那几张也不贵；
+    // 关键是每个文件都来自 `render(size, detail_for(size))`，尺寸和绘制逻辑不会对不上。
+    let mut done = 0usize;
+    for &(rel, size) in MSIX_ASSETS {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .unwrap_or_else(|e| panic!("创建 {} 失败：{e}", parent.display()));
+        }
+        let image = render(size, detail_for(size));
+        image
+            .save(&path)
+            .unwrap_or_else(|e| panic!("写 {} 失败：{e}", path.display()));
+        done += 1;
+    }
+    println!(
+        "已写入 {done} 张 MSIX / Store 图标到 {} 与 {}",
+        root.join("packaging/msix/Assets").display(),
+        root.join("packaging/store").display()
+    );
 }
 
 /// 该尺寸下最细的元素有多厚（像素）。这是小尺寸设计成不成立的硬指标。

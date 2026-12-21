@@ -81,7 +81,7 @@ fn adapt_source(app: &App, ctx: &Context, state: &mut AdaptSourceState) -> Adapt
     let result = rewrite_source(&app.doc.text, &state.options);
     let mut choice = AdaptChoice::None;
 
-    let response = Modal::new(egui::Id::unique("markview.dialog.adapt_source")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.adapt_source")).show(ctx, |ui| {
         ui.set_max_width(560.0);
         ui.heading(fill(s.adapt_title, &[("platform", platform_label)]));
         ui.add_space(8.0);
@@ -171,7 +171,7 @@ fn export_article(app: &App, ctx: &Context, state: &mut ExportArticleState) -> A
     let s = app.prefs.language.strings();
     let mut choice = ArticleChoice::None;
 
-    let response = Modal::new(egui::Id::unique("markview.dialog.export_article")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.export_article")).show(ctx, |ui| {
         ui.set_max_width(520.0);
         ui.heading(s.article_title);
         ui.add_space(8.0);
@@ -301,7 +301,7 @@ fn insert_table(app: &App, ctx: &Context, state: &mut InsertTableState) -> Table
     let s = app.prefs.language.strings();
     let mut choice = TableChoice::None;
 
-    let response = Modal::new(egui::Id::unique("markview.dialog.insert_table")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.insert_table")).show(ctx, |ui| {
         ui.set_max_width(430.0);
         ui.heading(s.insert_table_title);
         ui.add_space(8.0);
@@ -362,7 +362,7 @@ fn insert_table(app: &App, ctx: &Context, state: &mut InsertTableState) -> Table
 /// `Modal::show` 返回是否应该关闭（点背景、按 Esc、或点了关闭按钮）。
 fn about(app: &mut App, ctx: &Context) -> bool {
     let s = app.prefs.language.strings();
-    let response = Modal::new(egui::Id::unique("markview.dialog.about")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.about")).show(ctx, |ui| {
         ui.set_max_width(470.0);
         ui.heading(s.app_name);
         ui.add_space(2.0);
@@ -402,7 +402,7 @@ fn about(app: &mut App, ctx: &Context) -> bool {
 fn shortcuts(app: &App, ctx: &Context) -> bool {
     let s = app.prefs.language.strings();
 
-    let response = Modal::new(egui::Id::unique("markview.dialog.shortcuts")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.shortcuts")).show(ctx, |ui| {
         ui.set_max_width(430.0);
         ui.heading(s.shortcuts_title);
         ui.add_space(10.0);
@@ -442,7 +442,7 @@ fn discard(app: &mut App, ctx: &Context, then: &AfterDiscard) -> Choice {
     let s = app.prefs.language.strings();
     let mut choice = Choice::None;
 
-    let response = Modal::new(egui::Id::unique("markview.dialog.discard")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique("litesee.dialog.discard")).show(ctx, |ui| {
         ui.set_max_width(430.0);
         ui.heading(s.discard_title);
         ui.add_space(8.0);
@@ -493,7 +493,7 @@ fn external_change(
     let mut choice = None;
 
     let response =
-        Modal::new(egui::Id::unique("markview.dialog.external_change")).show(ctx, |ui| {
+        Modal::new(egui::Id::unique("litesee.dialog.external_change")).show(ctx, |ui| {
             ui.set_max_width(430.0);
             ui.heading(s.external_title);
             ui.add_space(8.0);

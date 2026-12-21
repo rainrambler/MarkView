@@ -379,7 +379,7 @@ impl Strings {
 }
 
 static EN: Strings = Strings {
-    app_name: "MarkView",
+    app_name: "LiteSee",
 
     menu_file: "File",
     menu_edit: "Edit",
@@ -543,7 +543,7 @@ static EN: Strings = Strings {
     discard_quit: "Continuing quits the app; unsaved content will be lost.",
 
     external_title: "File changed on disk",
-    external_body: "“{name}” was changed outside MarkView.",
+    external_body: "“{name}” was changed outside LiteSee.",
     external_missing_body: "“{name}” no longer exists on disk.",
     external_dirty_warning: "You have unsaved changes; reloading will discard them.",
     external_save_warning: "Saving now will overwrite the external changes.",
@@ -651,7 +651,7 @@ static EN: Strings = Strings {
 };
 
 static ZH: Strings = Strings {
-    app_name: "MarkView",
+    app_name: "LiteSee",
 
     menu_file: "文件",
     menu_edit: "编辑",
@@ -815,7 +815,7 @@ static ZH: Strings = Strings {
     discard_quit: "继续会退出程序，未保存的内容会丢失。",
 
     external_title: "文件已被外部修改",
-    external_body: "「{name}」在 MarkView 之外被修改了。",
+    external_body: "「{name}」在 LiteSee 之外被修改了。",
     external_missing_body: "「{name}」在磁盘上已不存在（被删除或移走了）。",
     external_dirty_warning: "你有未保存的修改，重新加载会丢失这些修改。",
     external_save_warning: "现在保存会覆盖磁盘上的外部修改。",

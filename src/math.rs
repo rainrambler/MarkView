@@ -82,7 +82,7 @@ impl MathCache {
 
         if !self.entries.contains_key(key) {
             let (image, metrics) = render(&key.tex, key.display, color, key.em_px as f32)?;
-            let name = format!("markview.math.{:016x}", hash(key));
+            let name = format!("litesee.math.{:016x}", hash(key));
             let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
             self.entries.insert(
                 key.clone(),

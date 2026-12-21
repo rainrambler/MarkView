@@ -393,7 +393,7 @@ impl MermaidCache {
             .into_rgba8();
         let (width, height) = image.dimensions();
         let texture = ctx.load_texture(
-            format!("markview.mermaid.{key:016x}"),
+            format!("litesee.mermaid.{key:016x}"),
             egui::ColorImage::from_rgba_unmultiplied(
                 [width as usize, height as usize],
                 image.as_raw(),

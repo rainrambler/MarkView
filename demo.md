@@ -1,8 +1,8 @@
 ---
-title: MarkView 功能验证
+title: LiteSee 功能验证
 ---
 
-# MarkView · 功能验证
+# LiteSee · 功能验证
 
 这是一份用来验证渲染效果的测试文档，覆盖了大部分 GFM 语法。中文、English、数字 123 混排，用来检查字体回退与换行是否正常。
 

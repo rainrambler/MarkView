@@ -78,7 +78,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 };
 
                 scroll
-                    .id_salt("markview.editor.scroll")
+                    .id_salt("litesee.editor.scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.horizontal_top(|ui| {
@@ -282,7 +282,7 @@ fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
 
                     let response = ui.add(
                         TextEdit::singleline(&mut find.query)
-                            .id(egui::Id::unique("markview.find.query"))
+                            .id(egui::Id::unique("litesee.find.query"))
                             .hint_text(s.find_hint)
                             .desired_width(180.0)
                             .font(TextStyle::Monospace),
@@ -358,7 +358,7 @@ fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
 
                         let response = ui.add(
                             TextEdit::singleline(&mut find.replacement)
-                                .id(egui::Id::unique("markview.find.replacement"))
+                                .id(egui::Id::unique("litesee.find.replacement"))
                                 .hint_text(s.replace_hint)
                                 .desired_width(180.0)
                                 .font(TextStyle::Monospace),

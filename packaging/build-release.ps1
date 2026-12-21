@@ -4,8 +4,8 @@
         pwsh -File packaging/build-release.ps1
 
     产物（都在 dist/ 下，`/dist` 已经在 .gitignore 里）：
-        dist/markview-<版本>-<target>/        解压出来的样子，方便先看一眼
-        dist/markview-<版本>-<target>.zip     要上传的那个文件
+        dist/litesee-<版本>-<target>/        解压出来的样子，方便先看一眼
+        dist/litesee-<版本>-<target>.zip     要上传的那个文件
         dist/SHA256SUMS.txt                   校验和（sha256sum -c 认的格式）
 
     和 packaging/build-app.sh 一样，**版本号只认 Cargo.toml** —— 两处各写一份的话，
@@ -32,11 +32,11 @@ try {
     $target = (& rustc -vV | Where-Object { $_ -like 'host:*' }) -replace '^host:\s*', ''
     if (-not $target) { throw 'rustc -vV 里没有 host 行' }
 
-    $name = "markview-$version-$target"
+    $name = "litesee-$version-$target"
     Write-Host "==> $name"
 
     # ---------------------------------------------------------------- 构建
-    $exe = Join-Path 'target\release' 'markview.exe'
+    $exe = Join-Path 'target\release' 'litesee.exe'
     if (-not (Test-Path $exe)) {
         Write-Host '==> 构建 release'
         cargo build --release --locked
@@ -50,12 +50,12 @@ try {
     # 资源管理器读的是 PE 里的图标资源。漏了它，用户拿到的是一个通用图标的 exe，
     # 而 zip 本身完全正常、校验和也对 —— 这种问题只有装到别人机器上才看得出来，
     # 所以在打包这一步就拦下来。
-    if (-not ('MarkView.IconProbe' -as [type])) {
+    if (-not ('LiteSee.IconProbe' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
-namespace MarkView {
+namespace LiteSee {
     public static class IconProbe {
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern int ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, int count);
@@ -66,10 +66,10 @@ namespace MarkView {
 '@
     }
 
-    $icons = [MarkView.IconProbe]::Count((Resolve-Path $exe).Path)
+    $icons = [LiteSee.IconProbe]::Count((Resolve-Path $exe).Path)
     Write-Host "==> exe 里的图标资源：$icons 个"
     if ($icons -lt 1) {
-        throw 'exe 里没有图标资源 —— build.rs / assets/markview.rc 没生效？'
+        throw 'exe 里没有图标资源 —— build.rs / assets/litesee.rc 没生效？'
     }
 
     # ---------------------------------------------------------------- 组装
@@ -94,7 +94,7 @@ namespace MarkView {
     #
     # 行尾**必须是 LF**：PowerShell 的 Set-Content 在 Windows 上写 CRLF，而
     # `sha256sum -c` 会把行尾那个 \r 当成文件名的一部分，于是在 Linux/macOS 上
-    # 报 "markview-....zip\r: No such file or directory" —— 一个只有别人会踩到的坑。
+    # 报 "litesee-....zip\r: No such file or directory" —— 一个只有别人会踩到的坑。
     $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
     $sums = Join-Path $dist 'SHA256SUMS.txt'
     [System.IO.File]::WriteAllText($sums, "$hash  $name.zip`n", [System.Text.Encoding]::ASCII)

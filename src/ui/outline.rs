@@ -44,7 +44,7 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
             ui.add_space(4.0);
 
             ScrollArea::vertical()
-                .id_salt("markview.outline.scroll")
+                .id_salt("litesee.outline.scroll")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if headings.is_empty() {
