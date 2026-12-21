@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080712">
+
+  <title>LiteSee — Native Markdown editor for Windows</title>
+  <meta name="description" content="LiteSee is a native Markdown editor and viewer for Windows: live split-view preview, Mermaid diagrams, LaTeX math, clickable task lists, and Word, HTML and article export. Free, open source and offline by design.">
+  <meta name="author" content="The LiteSee Authors">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LiteSee">
+  <meta property="og:title" content="LiteSee — Write Markdown. See it instantly.">
+  <meta property="og:description" content="A fast, native Markdown editor for Windows with live preview, Mermaid diagrams, LaTeX math and Word / HTML export. Built in Rust, offline by design.">
+  <!-- Replace with an absolute URL once the site is hosted on its final domain. -->
+  <meta property="og:image" content="assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="LiteSee — Write Markdown. See it instantly.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="LiteSee — Native Markdown editor for Windows">
+  <meta name="twitter:description" content="Live split-view preview, Mermaid diagrams, LaTeX math and Word / HTML export. Built in Rust, offline by design.">
+  <meta name="twitter:image" content="assets/og-image.png">
+
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="assets/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+
+  <script>document.documentElement.classList.replace('no-js', 'js');</script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "LiteSee",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows 10 (1809 or later), Windows 11",
+    "description": "A native Markdown editor and viewer for Windows with a live preview, native Mermaid diagrams, LaTeX math, clickable task lists, and Word, HTML and article export.",
+    "license": "https://opensource.org/licenses/MIT",
+    "codeRepository": "https://github.com/rainrambler/litesee",
+    "downloadUrl": "https://github.com/rainrambler/litesee/releases/latest",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="LiteSee home">
+        <img src="assets/icon-256.png" width="36" height="36" alt="">
+        <span class="brand-name">LiteSee</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#export">Export</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+        <a class="nav-github" href="https://github.com/rainrambler/litesee" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.4c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          GitHub
+        </a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/rainrambler/litesee/releases/latest" target="_blank" rel="noopener noreferrer">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================================================ Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-copy">
+        <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>Native Markdown editor for Windows · Built in Rust</p>
+        <h1 id="hero-title">Write Markdown.<br><span class="gradient-text">See it instantly.</span></h1>
+        <p class="lede">
+          LiteSee pairs a focused editor with a live preview that renders GitHub Flavored Markdown,
+          Mermaid diagrams and LaTeX math natively. No browser, no Node.js, no Electron — just one
+          fast desktop app that works offline.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="https://github.com/rainrambler/litesee/releases/latest" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16"/></svg>
+            Download for Windows
+          </a>
+          <a class="btn btn-ghost btn-lg" href="#features">Explore features
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m0 0 5.5-5.5M12 19l-5.5-5.5"/></svg>
+          </a>
+        </div>
+        <ul class="hero-meta" aria-label="Highlights">
+          <li>Free &amp; open source</li>
+          <li>Windows 10 1809+ / 11</li>
+          <li>English &amp; 简体中文</li>
+        </ul>
+      </div>
+
+      <div class="container hero-shot">
+        <div class="shot-glow" aria-hidden="true"></div>
+        <div class="app-window">
+          <div class="app-window-inner">
+            <div class="app-titlebar">
+              <div class="titlebar-title">
+                <img src="assets/icon-256.png" width="18" height="18" alt="">
+                <span class="titlebar-app">LiteSee</span>
+                <span class="titlebar-file">demo.md</span>
+              </div>
+              <div class="win-controls" aria-hidden="true">
+                <span class="win-control minimize"></span>
+                <span class="win-control maximize"></span>
+                <span class="win-control close"></span>
+              </div>
+            </div>
+            <picture>
+              <source type="image/webp"
+                      srcset="assets/screenshot-split-960.webp 960w, assets/screenshot-split-1920.webp 1920w"
+                      sizes="(max-width: 1200px) 94vw, 1120px">
+              <img src="assets/screenshot-split-1920.png"
+                   srcset="assets/screenshot-split-960.png 960w, assets/screenshot-split-1920.png 1920w"
+                   sizes="(max-width: 1200px) 94vw, 1120px"
+                   width="1920" height="1260" fetchpriority="high" decoding="async"
+                   alt="LiteSee in split view: Markdown source with line numbers and syntax highlighting on the left, a rendered preview on the right, and an outline sidebar on the far left.">
+            </picture>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Highlights -->
+    <section class="highlights" aria-label="At a glance">
+      <div class="container highlight-grid">
+        <div class="highlight reveal">
+          <strong>Single native app</strong>
+          <span>Rust + wgpu · no browser runtime</span>
+        </div>
+        <div class="highlight reveal">
+          <strong>100% offline</strong>
+          <span>No accounts, telemetry or network capability</span>
+        </div>
+        <div class="highlight reveal">
+          <strong>Mermaid + LaTeX</strong>
+          <span>Diagrams and math rendered natively</span>
+        </div>
+        <div class="highlight reveal">
+          <strong>Free &amp; open source</strong>
+          <span>MIT licensed source on GitHub</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Features -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">Features</p>
+          <h2 id="features-title">Everything a Markdown workflow needs — <span class="gradient-text">nothing it doesn't.</span></h2>
+          <p class="section-lede">From quick notes to technical articles, LiteSee keeps your source close and the finished result even closer.</p>
+        </div>
+
+        <div class="feature-grid" data-stagger>
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/></svg>
+            </span>
+            <h3>Live split view</h3>
+            <p>Write on the left, watch the preview update on the right. Switch to editor-only or preview-only layouts at any time.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="4" rx="1"/><rect x="3" y="17" width="6" height="4" rx="1"/><rect x="15" y="17" width="6" height="4" rx="1"/><path d="M12 7v4M6 17v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/></svg>
+            </span>
+            <h3>Native Mermaid diagrams</h3>
+            <p>Flowcharts, sequence diagrams and more are parsed, laid out and rasterised in pure Rust. Broken syntax falls back to the source.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>
+            </span>
+            <h3>LaTeX math typesetting</h3>
+            <p>Inline <code>$...$</code> and display <code>$$...$$</code> formulas are typeset with a KaTeX-compatible layout and follow the theme.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
+            </span>
+            <h3>Clickable task lists</h3>
+            <p>Tick a checkbox in the preview and the matching <code>- [ ]</code> in the Markdown source updates immediately. Try it below.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+            </span>
+            <h3>Find &amp; replace</h3>
+            <p>Live match counts, case-insensitive matching that handles multi-byte text, wrap-around navigation and replace-all in one bar.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h12"/><path d="M19 6h1M19 18h1"/></svg>
+            </span>
+            <h3>Outline &amp; reading themes</h3>
+            <p>Jump to any heading from the outline sidebar. Default, WeChat and Zhihu reading modes tune typography and colours in light or dark.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 5v14"/></svg>
+            </span>
+            <h3>Formatting &amp; tables</h3>
+            <p>Bold, italic, links, lists, quotes and headings from the keyboard. Insert a table with chosen size and alignment, or a local image as a relative path.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v12H9l-4 4z"/><path d="M9 8h6M9 11h4"/></svg>
+            </span>
+            <h3>Publish-ready article export</h3>
+            <p>Copy inline-styled HTML made for WeChat and Zhihu editors, or export a self-contained HTML page or an editable Word document.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 15 2 2 4-4"/></svg>
+            </span>
+            <h3>Files that stay intact</h3>
+            <p>CRLF/LF line endings and the UTF-8 BOM are preserved exactly. If another program edits an open file, LiteSee asks before overwriting.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Interactive demo -->
+    <section class="section section-alt" id="workflow" aria-labelledby="workflow-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">See it in action</p>
+          <h2 id="workflow-title">Click a checkbox. <span class="gradient-text">Watch the source change.</span></h2>
+          <p class="section-lede">This is a live miniature of the LiteSee workspace. Tick a task on the right and the Markdown on the left updates — the same round trip the app performs on every checklist click.</p>
+        </div>
+
+        <div class="demo-card reveal" data-layout="split">
+          <div class="demo-toolbar">
+            <div class="segmented" role="group" aria-label="Demo layout">
+              <button type="button" data-layout-btn="editor" aria-pressed="false">Editor</button>
+              <button type="button" data-layout-btn="split" class="is-active" aria-pressed="true">Split</button>
+              <button type="button" data-layout-btn="preview" aria-pressed="false">Preview</button>
+            </div>
+            <span class="demo-file">release-notes.md</span>
+          </div>
+          <div class="demo-body">
+            <div class="demo-pane demo-source">
+              <div class="pane-caption"><span>Markdown source</span><span>Editable</span></div>
+              <pre class="demo-code" aria-label="Markdown source example"><span class="code-line"><span class="mark">##</span> Launch checklist</span><span class="code-line"><span class="mark">-</span> <span data-task-source="0">[x]</span> Write release notes</span><span class="code-line"><span class="mark">-</span> <span data-task-source="1">[ ]</span> Export the Word version</span><span class="code-line"><span class="mark">-</span> <span data-task-source="2">[ ]</span> Share the HTML preview</span><span class="code-line"> </span><span class="code-line"><span class="mark">&gt;</span> Ready to publish?</span></pre>
+            </div>
+            <div class="demo-pane demo-preview">
+              <div class="pane-caption"><span>Live preview</span><span class="live-tag"><i></i>Live</span></div>
+              <div class="preview-content">
+                <h3>Launch checklist</h3>
+                <ul class="task-list">
+                  <li><label class="is-done"><input type="checkbox" class="demo-task" data-task="0" checked><span>Write release notes</span></label></li>
+                  <li><label><input type="checkbox" class="demo-task" data-task="1"><span>Export the Word version</span></label></li>
+                  <li><label><input type="checkbox" class="demo-task" data-task="2"><span>Share the HTML preview</span></label></li>
+                </ul>
+                <blockquote>Ready to publish?</blockquote>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-hint">Toggle a task, then switch between Editor, Split and Preview above.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ Export -->
+    <section class="section" id="export" aria-labelledby="export-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">Export</p>
+          <h2 id="export-title">From draft to <span class="gradient-text">publish-ready.</span></h2>
+          <p class="section-lede">Finish in the format your next step needs — without leaving the app or uploading your draft anywhere.</p>
+        </div>
+
+        <div class="export-grid" data-stagger>
+          <article class="export-card reveal">
+            <span class="export-badge">.html</span>
+            <h3>Self-contained HTML</h3>
+            <p>One file with its own stylesheet that follows the system light/dark setting and prints cleanly.</p>
+            <ul>
+              <li>Formulas baked in as inline SVG — vector and themed via <code>currentColor</code></li>
+              <li>No KaTeX script, no external assets, no network requests</li>
+              <li>Mermaid diagrams baked into the page as images</li>
+            </ul>
+          </article>
+
+          <article class="export-card reveal">
+            <span class="export-badge">.docx</span>
+            <h3>Editable Word document</h3>
+            <p>A real WordprocessingML package, not HTML with a new extension.</p>
+            <ul>
+              <li>Native headings, lists, tables, task lists, footnotes and links</li>
+              <li>Local images, Mermaid diagrams and formulas embedded as PNGs</li>
+              <li>Stays editable and self-contained in Microsoft Word</li>
+            </ul>
+          </article>
+
+          <article class="export-card reveal">
+            <span class="export-badge">clipboard</span>
+            <h3>Article HTML for WeChat &amp; Zhihu</h3>
+            <p>Inline-styled HTML copied straight into the article editor — no stripped styles, no leftover tags.</p>
+            <ul>
+              <li>Code blocks coloured inline, formulas and Mermaid baked into images</li>
+              <li>Platform rules flatten footnotes and rewrite links where needed</li>
+              <li>Local or <code>data:</code> images are flagged before copying</li>
+            </ul>
+          </article>
+        </div>
+
+        <aside class="adapt-callout reveal" aria-label="Source adaptation">
+          <div>
+            <h3>Source adaptation for WeChat &amp; Zhihu</h3>
+            <p>Rewrite links, footnotes, alerts and heading levels for the target platform, normalise blank lines, and preview every change before applying it.</p>
+          </div>
+          <div class="chip-row" aria-label="Adaptable rules">
+            <span class="chip">Links</span>
+            <span class="chip">Footnotes</span>
+            <span class="chip">Alerts</span>
+            <span class="chip">Headings</span>
+            <span class="chip">Blank lines</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================ Privacy -->
+    <section class="section section-alt" id="privacy" aria-labelledby="privacy-title">
+      <div class="container privacy-grid">
+        <div class="reveal">
+          <p class="eyebrow">Private by design</p>
+          <h2 id="privacy-title">Your documents <span class="gradient-text">never leave your machine.</span></h2>
+          <p class="section-lede">LiteSee is built as a local desktop tool. The package requests no network capability, there is no account to create, and no usage data is collected.</p>
+          <ul class="check-list">
+            <li>No telemetry, analytics, advertising or crash uploads</li>
+            <li>Native open and save dialogs — files stay where you put them</li>
+            <li>Line endings, encoding details and the UTF-8 BOM survive every save</li>
+            <li>External edits are detected and confirmed before they can be overwritten</li>
+            <li>Preferences, window layout and the recent-file list live on your device</li>
+          </ul>
+        </div>
+
+        <div class="privacy-visual reveal" aria-label="Privacy at a glance">
+          <div class="privacy-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>Offline by default</h3>
+          <p>Everything from Mermaid layout to math rendering runs inside the app.</p>
+          <div class="stats-row">
+            <div class="stat"><strong>0</strong><span>accounts</span></div>
+            <div class="stat"><strong>0</strong><span>telemetry</span></div>
+            <div class="stat"><strong>0</strong><span>network capabilities</span></div>
+          </div>
+          <div class="local-flow" aria-label="Document flow stays local">
+            <span class="node">document.md</span>
+            <span aria-hidden="true">→</span>
+            <span class="node node-accent">LiteSee</span>
+            <span aria-hidden="true">→</span>
+            <span class="node">document.md</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Shortcuts -->
+    <section class="section" id="shortcuts" aria-labelledby="shortcuts-title">
+      <div class="container shortcuts-grid">
+        <div class="reveal">
+          <p class="eyebrow">Keyboard-first</p>
+          <h2 id="shortcuts-title">Stay in flow.</h2>
+          <p class="section-lede">Every common action has a shortcut, so your hands can stay on the keyboard. On Windows builds, <kbd>Ctrl</kbd> is the primary modifier; macOS builds use <kbd>⌘</kbd>.</p>
+        </div>
+
+        <ul class="shortcut-list reveal" aria-label="Selected keyboard shortcuts">
+          <li><span>New document</span><span class="keys"><kbd>Ctrl</kbd><kbd>N</kbd></span></li>
+          <li><span>Open file</span><span class="keys"><kbd>Ctrl</kbd><kbd>O</kbd></span></li>
+          <li><span>Save</span><span class="keys"><kbd>Ctrl</kbd><kbd>S</kbd></span></li>
+          <li><span>Find</span><span class="keys"><kbd>Ctrl</kbd><kbd>F</kbd></span></li>
+          <li><span>Find &amp; replace</span><span class="keys"><kbd>Ctrl</kbd><kbd>H</kbd></span></li>
+          <li><span>Bold</span><span class="keys"><kbd>Ctrl</kbd><kbd>B</kbd></span></li>
+          <li><span>Italic</span><span class="keys"><kbd>Ctrl</kbd><kbd>I</kbd></span></li>
+          <li><span>Insert table</span><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></li>
+          <li><span>Insert image</span><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>I</kbd></span></li>
+          <li><span>Editor / split / preview</span><span class="keys"><kbd>Ctrl</kbd><kbd>1</kbd><span class="alt">/</span><kbd>2</kbd><span class="alt">/</span><kbd>3</kbd></span></li>
+          <li><span>Toggle outline</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>O</kbd></span></li>
+          <li><span>Cycle theme</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></span></li>
+          <li><span>Export as HTML</span><span class="keys"><kbd>Ctrl</kbd><kbd>E</kbd></span></li>
+          <li><span>Export as Word</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================================================ Download -->
+    <section class="section" id="download" aria-labelledby="download-title">
+      <div class="container">
+        <div class="download-panel reveal">
+          <div class="download-copy">
+            <p class="eyebrow">Get LiteSee</p>
+            <h2 id="download-title">Ready when you are.</h2>
+            <p>Download the latest Windows build, or compile from source in a few minutes. LiteSee is free and open source under the MIT License.</p>
+            <div class="download-actions">
+              <a class="btn btn-primary btn-lg" href="https://github.com/rainrambler/litesee/releases/latest" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16"/></svg>
+                Download for Windows
+              </a>
+              <a class="btn btn-ghost btn-lg" href="https://github.com/rainrambler/litesee" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+            </div>
+            <div class="store-row">
+              <span class="store-pill">
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4v7.2H3zm8.6-1.7L21 2v9.2h-9.4zM3 12.8h7.5V20L3 18.5zm8.6 0H21V22l-9.4-1.8z"/></svg>
+                Microsoft Store
+                <em>Coming soon</em>
+              </span>
+              <span class="store-note">Windows 10 version 1809+ or Windows 11 · x64 · DirectX 12 capable GPU</span>
+            </div>
+          </div>
+
+          <div class="build-card">
+            <div class="code-head">
+              <span>Build from source</span>
+              <button class="copy-btn" type="button" data-copy-target="#build-command">Copy</button>
+            </div>
+            <pre><code id="build-command">git clone https://github.com/rainrambler/litesee.git
+cd litesee
+cargo build --release
+./target/release/litesee</code></pre>
+            <p class="build-note">Rust 1.95 or newer. On Windows, <code>packaging/msix/build-msix.ps1</code> packages the app as MSIX. A macOS <code>.app</code> bundle can be built with <code>packaging/build-app.sh</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ FAQ -->
+    <section class="section section-alt" id="faq" aria-labelledby="faq-title">
+      <div class="container narrow">
+        <div class="section-head center reveal">
+          <p class="eyebrow">FAQ</p>
+          <h2 id="faq-title">Questions, answered.</h2>
+        </div>
+
+        <div class="faq-list" data-stagger>
+          <details class="reveal" open>
+            <summary>Is LiteSee free?</summary>
+            <div class="faq-answer">
+              <p>Yes. LiteSee is free and open source under the MIT License. You can download a build from GitHub Releases or build it yourself from the source code.</p>
+            </div>
+          </details>
+          <details class="reveal">
+            <summary>Does LiteSee work offline?</summary>
+            <div class="faq-answer">
+              <p>Completely. Mermaid diagrams and LaTeX formulas are rendered inside the app, and the package requests no network capability. There are no accounts, telemetry, ads or crash uploads.</p>
+            </div>
+          </details>
+          <details class="reveal">
+            <summary>Which Markdown features are supported?</summary>
+            <div class="faq-answer">
+              <p>GitHub Flavored Markdown: tables, task lists, strikethrough, footnotes and alerts, plus fenced code blocks with syntax highlighting, Mermaid diagrams and inline or display LaTeX math. Task-list checkboxes in the preview are clickable and write back to the source.</p>
+            </div>
+          </details>
+          <details class="reveal">
+            <summary>Can I export to Word or HTML?</summary>
+            <div class="faq-answer">
+              <p>Yes. Export a real, editable Word document (<code>.docx</code>) with native headings, lists, tables, links and embedded images, diagrams and formulas. Or export a single self-contained HTML file with a theme-aware stylesheet and vector formulas. For WeChat and Zhihu, copy inline-styled article HTML straight into the editor.</p>
+            </div>
+          </details>
+          <details class="reveal">
+            <summary>Is LiteSee available in the Microsoft Store?</summary>
+            <div class="faq-answer">
+              <p>The MSIX package is ready and the store listing is being prepared. Until it is published, download the latest Windows build from <a href="https://github.com/rainrambler/litesee/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</p>
+            </div>
+          </details>
+          <details class="reveal">
+            <summary>Which platforms are supported?</summary>
+            <div class="faq-answer">
+              <p>Windows 10 (version 1809 or later) and Windows 11 on x64, with a DirectX 12 capable graphics adapter. The source can also be built on macOS, where <code>packaging/build-app.sh</code> produces a <code>.app</code> bundle.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="LiteSee home">
+          <img src="assets/icon-256.png" width="32" height="32" alt="">
+          <span class="brand-name">LiteSee</span>
+        </a>
+        <p>A native Markdown editor and viewer for Windows. Write source on the left, see the rendered result on the right — offline, fast and private.</p>
+      </div>
+      <div class="footer-col">
+        <h3>Product</h3>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#workflow">Workflow</a></li>
+          <li><a href="#export">Export</a></li>
+          <li><a href="#download">Download</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h3>Resources</h3>
+        <ul>
+          <li><a href="https://github.com/rainrambler/litesee" target="_blank" rel="noopener noreferrer">GitHub repository</a></li>
+          <li><a href="https://github.com/rainrambler/litesee/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+          <li><a href="https://github.com/rainrambler/litesee/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+          <li><a href="privacy.html">Privacy policy</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© 2026 The LiteSee Authors. Released under the MIT License.</span>
+      <span>Windows and Microsoft Store are trademarks of Microsoft Corporation.</span>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>

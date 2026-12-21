@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LiteSee social card</title>
+<style>
+  :root {
+    --bg: #080712;
+    --text: #f7f5ff;
+    --muted: #b9b4d8;
+    --accent: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative;
+    background:
+      radial-gradient(720px 540px at 86% 42%, rgba(124, 58, 237, .36), transparent 66%),
+      radial-gradient(620px 480px at 6% 0%, rgba(79, 70, 229, .32), transparent 64%),
+      radial-gradient(520px 420px at 50% 118%, rgba(192, 132, 252, .16), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55), transparent 78%);
+  }
+  .frame {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.14fr .86fr;
+    align-items: center;
+    height: 100%;
+    padding: 66px 74px 62px;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin: 0 0 26px;
+    padding: 9px 16px 9px 12px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .05);
+    color: #d9d4f7;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+  }
+  .eyebrow i {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #a78bfa;
+    box-shadow: 0 0 0 4px rgba(167, 139, 250, .18);
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: 134px;
+    line-height: .95;
+    font-weight: 800;
+    letter-spacing: -.055em;
+    background: linear-gradient(100deg, #ffffff 28%, #c4b5fd 68%, #a855f7 108%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .tagline {
+    margin: 22px 0 16px;
+    font-size: 42px;
+    line-height: 1.14;
+    font-weight: 700;
+    letter-spacing: -.025em;
+  }
+  .tagline span { color: var(--accent); }
+  .sub {
+    margin: 0;
+    max-width: 560px;
+    color: var(--muted);
+    font-size: 21px;
+    line-height: 1.5;
+  }
+  .meta {
+    display: flex; align-items: center; gap: 14px;
+    position: absolute; left: 74px; bottom: 46px;
+    color: #cfc9ec;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+  .meta b { color: #8f88b6; font-weight: 500; }
+  .art {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    height: 100%;
+  }
+  .halo {
+    position: absolute;
+    width: 430px; height: 430px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, rgba(139, 92, 246, .45), rgba(99, 102, 241, .14) 52%, transparent 70%);
+    filter: blur(6px);
+  }
+  .ring {
+    position: absolute;
+    width: 380px; height: 380px;
+    border-radius: 48%;
+    border: 1px solid rgba(255, 255, 255, .12);
+    transform: rotate(-18deg);
+  }
+  .ring.two { width: 440px; height: 440px; border-radius: 44%; transform: rotate(24deg); opacity: .55; }
+  .icon {
+    position: relative;
+    width: 292px; height: 292px;
+    border-radius: 68px;
+    box-shadow: 0 44px 90px -24px rgba(76, 29, 149, .95), 0 0 0 1px rgba(255, 255, 255, .1);
+  }
+  .chips {
+    display: flex; gap: 10px;
+    position: absolute; bottom: 40px; right: 20px;
+  }
+  .chips span {
+    padding: 8px 13px;
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-radius: 10px;
+    background: rgba(10, 8, 24, .55);
+    color: #cfc9ec;
+    font-size: 15px;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="frame">
+    <div>
+      <p class="eyebrow"><i></i>Native Markdown editor for Windows</p>
+      <h1>LiteSee</h1>
+      <p class="tagline">Write Markdown.<br><span>See it instantly.</span></p>
+      <p class="sub">Split-view editing with native Mermaid diagrams, LaTeX math and Word &amp; HTML export.</p>
+    </div>
+    <div class="art" aria-hidden="true">
+      <div class="halo"></div>
+      <div class="ring"></div>
+      <div class="ring two"></div>
+      <img class="icon" src="../assets/icon-512.png" alt="">
+      <div class="chips"><span>Built in Rust</span><span>Offline</span><span>MIT</span></div>
+    </div>
+  </div>
+  <div class="meta">github.com/rainrambler/litesee <b>·</b> Free &amp; open source</div>
+</body>
+</html>

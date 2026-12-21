@@ -176,6 +176,8 @@ examples/
   make_icon.rs     Draws every icon size from code: .ico, .icns, MSIX/Store assets
 assets/            Generated icons: AppIcon.ico (Windows), AppIcon.icns (macOS), PNG master
 packaging/         macOS bundle, Windows zip, MSIX build (packaging/msix) and Store listing (packaging/store)
+site/              English official website (static HTML/CSS/JS; assets in site/assets, sources in site/tools)
+.github/           GitHub Actions workflow that deploys site/ to GitHub Pages
 src/
   main.rs          Entry point: window options, drag-and-drop, render backend
   app.rs           Application state machine: action queue, main loop, shortcut table

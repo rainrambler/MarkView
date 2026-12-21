@@ -175,6 +175,8 @@ examples/
   make_icon.rs    用代码画出每个尺寸的图标：多尺寸 .ico、.icns、MSIX / 商店图标
 assets/           生成出来的图标：AppIcon.ico（Windows）/ AppIcon.icns（macOS）/ PNG 母版
 packaging/        macOS 应用包、Windows zip、MSIX 打包（packaging/msix）与商店素材（packaging/store）
+site/             英文官网（纯静态 HTML/CSS/JS；资源在 site/assets，生成工具在 site/tools）
+.github/          把 site/ 部署到 GitHub Pages 的 Actions 工作流
 src/
   main.rs          入口：窗口选项、拖放支持、渲染后端选择
   app.rs           应用状态机：Action 队列、主循环、快捷键表
