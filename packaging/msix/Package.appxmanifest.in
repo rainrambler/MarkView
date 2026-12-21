@@ -11,13 +11,15 @@
       DESCRIPTION             清单里的简短描述
       VERSION                 四段式版本号，最后一段必须是 0（留给商店）
       ARCH                    x64 / x86 / arm64
+      EXECUTABLE              litesee.exe（英文 / 国际版）或 litesee-zh.exe（中文版）
+      LANGUAGE                清单语言：en-US（英文 / 国际版）或 zh-CN（中文版）
 
     说明：
     - EntryPoint="Windows.FullTrustApplication" + rescap:runFullTrust：这是完整信任的 Win32
       桌面程序，不是 UWP。提交时 Partner Center 会要求填写 runFullTrust 的用途说明。
     - 只申请 runFullTrust：应用不联网、无遥测、不需要其它能力。
     - 文件关联只注册候选（"打开方式"），不抢占默认程序；双击 .md 打开时文件路径会作为
-      第一个命令行参数传给 litesee.exe（src/app.rs 已处理）。
+      第一个命令行参数传给 exe（src/app.rs 已处理）。
 -->
 <Package
     xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -38,12 +40,11 @@
   </Dependencies>
 
   <Resources>
-    <Resource Language="en-US" />
-    <Resource Language="zh-CN" />
+    <Resource Language="{{LANGUAGE}}" />
   </Resources>
 
   <Applications>
-    <Application Id="App" Executable="litesee.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="{{EXECUTABLE}}" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
           DisplayName="{{DISPLAY_NAME}}"
           Description="{{DESCRIPTION}}"

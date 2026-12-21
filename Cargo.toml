@@ -1,5 +1,6 @@
 [package]
 name = "litesee"
+default-run = "litesee"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
@@ -10,6 +11,17 @@ keywords = ["markdown", "editor", "viewer", "egui", "mermaid"]
 categories = ["gui", "text-editors", "visualization"]
 
 repository = "https://github.com/rainrambler/litesee"
+
+# 中英文版是两个独立可执行程序，共用 `src/lib.rs` 里的全部模块：
+#   litesee     英文 / 国际版（默认 `cargo run` 目标；不含中文平台文章美化，后续可扩展西方语言）
+#   litesee-zh  简体中文版（完整功能，含源码适配、文章 HTML 导出、公众号 / 知乎阅读主题）
+[[bin]]
+name = "litesee"
+path = "src/main.rs"
+
+[[bin]]
+name = "litesee-zh"
+path = "src/bin/litesee_zh.rs"
 
 [dependencies]
 # 窗口 + 渲染（wgpu/DX12 后端），persistence 用于记住窗口与偏好设置

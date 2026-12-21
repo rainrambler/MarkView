@@ -15,6 +15,7 @@ use egui_commonmark::CommonMarkViewer;
 
 use crate::app::{Action, App};
 use crate::beautify::{self, Platform};
+use crate::edition::Edition;
 use crate::i18n::fill;
 use crate::math;
 use crate::mermaid::{self, Segment};
@@ -58,6 +59,18 @@ fn preview_style(theme: ArticleTheme, dark: bool) -> Option<PreviewStyle> {
     })
 }
 
+/// 当前可执行程序下实际生效的文章阅读主题。
+///
+/// 版本功能分开：只有中文版提供公众号 / 知乎阅读主题；英文 / 国际版即使偏好设置里
+/// 还留着中文版选过的主题，也按默认样式渲染。
+fn effective_article_theme(edition: Edition, theme: ArticleTheme) -> ArticleTheme {
+    if edition.has_article_beautify() {
+        theme
+    } else {
+        ArticleTheme::Default
+    }
+}
+
 /// 把主题应用到当前 `Ui`（含子控件）。调用方负责套 `ui.scope` 限制影响范围。
 fn apply_preview_style(ui: &mut Ui, style: PreviewStyle) {
     {
@@ -80,13 +93,16 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
         prefs,
         mermaid,
         math,
+        edition,
         ..
     } = app;
 
     let strings = prefs.language.strings();
     let mut changed = false;
-    // 阅读主题：只影响预览这一块 ui，编辑器和其它面板不受牵连
-    let article_style = preview_style(prefs.article_theme, ui.visuals().dark_mode);
+    // 阅读主题：只影响预览这一块 ui，编辑器和其它面板不受牵连。
+    // 版本功能分开：英文 / 国际版忽略公众号 / 知乎阅读主题，按默认样式渲染。
+    let article_theme = effective_article_theme(*edition, prefs.article_theme);
+    let article_style = preview_style(article_theme, ui.visuals().dark_mode);
     let available = ui.available_width();
     let natural_width = (available - PAD_X * 2.0).max(160.0);
     let content_width = article_style
@@ -345,6 +361,30 @@ mod tests {
     fn default_theme_keeps_the_original_style() {
         assert!(preview_style(ArticleTheme::Default, false).is_none());
         assert!(preview_style(ArticleTheme::Default, true).is_none());
+    }
+
+    #[test]
+    fn international_preview_ignores_article_themes() {
+        // 英文 / 国际版没有公众号 / 知乎阅读主题：无论偏好里存了什么，都按默认样式渲染。
+        for theme in [
+            ArticleTheme::Default,
+            ArticleTheme::WeChat,
+            ArticleTheme::Zhihu,
+        ] {
+            let effective = effective_article_theme(Edition::International, theme);
+            assert_eq!(effective, ArticleTheme::Default);
+            assert!(preview_style(effective, true).is_none());
+            assert!(preview_style(effective, false).is_none());
+        }
+        // 中文版保留所选主题。
+        assert_eq!(
+            effective_article_theme(Edition::Chinese, ArticleTheme::WeChat),
+            ArticleTheme::WeChat
+        );
+        assert_eq!(
+            effective_article_theme(Edition::Chinese, ArticleTheme::Zhihu),
+            ArticleTheme::Zhihu
+        );
     }
 
     #[test]

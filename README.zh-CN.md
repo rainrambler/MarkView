@@ -8,8 +8,9 @@
 ![LiteSee 打开一篇 Markdown 文档，左边编辑、右边实时预览](assets/screenshots/app.png)
 
 ```bash
-cargo run                     # 打开空白文档
-cargo run -- 笔记.md           # 直接打开指定文件（也支持把文件拖进窗口）
+cargo run                        # litesee.exe — 英文 / 国际版
+cargo run --bin litesee-zh       # litesee-zh.exe — 简体中文版
+cargo run -- 笔记.md              # 直接打开指定文件（也支持把文件拖进窗口）
 ```
 
 ## 界面
@@ -75,7 +76,12 @@ cargo run -- 笔记.md           # 直接打开指定文件（也支持把文件
 - 三种布局：只看编辑 / 左右分栏 / 只看预览（⌘1 / ⌘2 / ⌘3）
 - 深浅色主题（跟随系统 / 浅色 / 深色），⌘+ / ⌘- 缩放
 - 窗口大小、面板宽度、偏好设置、最近文件都会记住
-- **界面支持英文和简体中文**，运行中随时从「语言」菜单切换
+- **两个独立可执行程序**共用同一套代码库：
+  - `litesee.exe` — 英文 / 国际版：核心编辑、预览、HTML / Word 导出；不含中文平台文章美化，
+    结构上为后续加入其他西方语言留好了位置
+  - `litesee-zh.exe` — 简体中文版：完整功能，额外包含源码适配、文章 HTML 导出以及
+    公众号 / 知乎阅读主题
+  - 两个可执行程序各自保存偏好设置，不能互相切换对方的语言界面
 
 ## 快捷键
 
@@ -108,7 +114,8 @@ macOS 上是 ⌘，其他平台 `Command` 对应 Ctrl。
 git clone <本仓库>
 cd litesee
 cargo build --release
-./target/release/litesee
+./target/release/litesee          # 英文 / 国际版
+./target/release/litesee-zh       # 简体中文版
 ```
 
 或者装进 `PATH`：
@@ -123,7 +130,8 @@ macOS 忽略窗口级别的图标，Dock 和 Finder 只认 `.app` bundle 里 `CF
 `.icns`。想要图标就得打成 bundle：
 
 ```bash
-packaging/build-app.sh          # -> dist/LiteSee.app
+packaging/build-app.sh                 # -> dist/LiteSee.app（英文 / 国际版）
+EDITION=zh packaging/build-app.sh      # -> dist/LiteSee 中文版.app（简体中文版）
 ```
 
 ### Windows 可执行文件图标
@@ -146,10 +154,12 @@ cargo run --release --example make_icon    # 重写 assets/AppIcon.ico（macOS �
 ### Windows 发布包
 
 ```powershell
-pwsh -File packaging/build-release.ps1      # -> dist/litesee-<版本>-<target>.zip
+pwsh -File packaging/build-release.ps1
+# -> dist/litesee-<版本>-<target>.zip      英文 / 国际版（litesee.exe）
+# -> dist/litesee-zh-<版本>-<target>.zip   简体中文版（litesee-zh.exe）
 ```
 
-脚本用 `--locked` 构建，发现 exe 里没有图标资源就拒绝打包，最后产出 zip 和一份
+脚本用 `--locked` 构建，发现任一 exe 里没有图标资源就拒绝打包，最后产出两个 zip 和一份
 `sha256sum -c` 认的 `SHA256SUMS.txt`。macOS 的产物走 `packaging/build-app.sh`。
 
 ### Microsoft Store（MSIX）
@@ -178,7 +188,11 @@ packaging/        macOS 应用包、Windows zip、MSIX 打包（packaging/msix�
 site/             英文官网（纯静态 HTML/CSS/JS；资源在 site/assets，生成工具在 site/tools）
 .github/          把 site/ 部署到 GitHub Pages 的 Actions 工作流
 src/
-  main.rs          入口：窗口选项、拖放支持、渲染后端选择
+  lib.rs            共享库：窗口选项、拖放、渲染后端、`run(edition)`
+  edition.rs        版本定义：可用语言、功能集、独立偏好存储
+  main.rs           `litesee.exe`（英文 / 国际版）入口
+  bin/
+    litesee_zh.rs   `litesee-zh.exe`（简体中文版）入口
   app.rs           应用状态机：Action 队列、主循环、快捷键表
   beautify.rs      文章美化：平台规则引擎，Markdown -> 内联样式 HTML / 告警清单
   document.rs      文档模型：磁盘 I/O、CRLF/BOM 保真、脏标记
@@ -264,13 +278,16 @@ cargo test
 - `mermaid.rs`：围栏切段（别的围栏里的 `mermaid` 不算数、没闭合的围栏、CRLF、
   切完拼回去必须和原文逐字节一致）
 - `i18n.rs`：占位符替换、英文单复数选择，以及两种语言的文案表条目数必须一致
+- `edition.rs`：中英文两个可执行程序的语言列表互不相交、偏好文件分开，且文章美化只在
+  中文版启用（英文 / 国际版预览忽略公众号 / 知乎阅读主题）
 
 `tests/fixtures/linetest.md` 是手工验收用的样本：每一行的文字里都写着自己应该是第几行，
 打开它（`cargo run -- tests/fixtures/linetest.md`）就能用肉眼确认行号槽和正文对得上。
 
 `tests/fixtures/article-wechat.md` 覆盖外链、本地/网络图片、脚注、表格、任务列表、公式和 Mermaid，
-用来人工验收「导出为文章 HTML」：打开后走文件菜单的导出项，复制并粘进目标平台编辑器，
-对照弹窗里的风险清单检查。
+用来人工验收中文版的「导出为文章 HTML」：用简体中文版打开
+（`cargo run --bin litesee-zh -- tests/fixtures/article-wechat.md`），走文件菜单的导出项，
+复制并粘进目标平台编辑器，对照弹窗里的风险清单检查。
 
 ## 依赖
 

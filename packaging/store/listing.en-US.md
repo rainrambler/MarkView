@@ -1,8 +1,8 @@
 # Microsoft Store listing — English (en-US)
 
 Copy each section into the matching field in Partner Center. Replace anything in `<angle brackets>`.
-The package declares English and Simplified Chinese resources; upload this listing for **en-US**
-and `listing.zh-CN.md` for **zh-CN**.
+This listing is for the English / international edition (`litesee.exe`); the Simplified Chinese
+edition (`litesee-zh.exe`) uses `listing.zh-CN.md` and its own Store product identity.
 
 ## App name
 
@@ -22,13 +22,11 @@ formatting commands. The preview renders tables, task lists, footnotes and alert
 blocks, draws Mermaid diagrams natively, and typesets LaTeX math — all offline. Preview checkboxes
 are clickable and write back to the source.
 
-When the document is ready, export it as a self-contained HTML page, a real editable Word
-document (.docx), or inline-styled article HTML for the WeChat and Zhihu editors. LiteSee
-preserves CRLF/LF line endings and UTF-8 BOMs, detects files changed by other programs, and keeps
-recent files and preferences on your device.
+When the document is ready, export it as a self-contained HTML page or a real editable Word
+document (.docx). LiteSee preserves CRLF/LF line endings and UTF-8 BOMs, detects files changed
+by other programs, and keeps recent files and preferences on your device.
 
-The interface is available in English and Simplified Chinese, with light/dark themes and three
-reading layouts.
+The interface is in English, with light and dark themes and three view layouts.
 
 ## Product features
 
@@ -42,13 +40,11 @@ reading layouts.
 - Insert tables with a chosen size and alignment; insert local images as document-relative paths
 - Find and replace with live match counts, case options and wrap-around navigation
 - Outline sidebar; click a heading to jump to that line
-- Source adaptation for WeChat and Zhihu, with a change preview before applying
 - Export a self-contained HTML page with baked-in vector formulas
 - Export a real editable Word document (.docx) with native headings, lists, tables, links and embedded images, diagrams and formulas
-- Export inline-styled article HTML and copy it straight into the WeChat or Zhihu editor
 - Preserves CRLF/LF and UTF-8 BOM; detects external edits and asks before overwriting
 - Recent files, drag and drop, file arguments, and "Open with" support for .md and .markdown files
-- English and Simplified Chinese interface; light, dark and system themes; Default, WeChat and Zhihu reading themes
+- English interface; light, dark and system themes; editor, split and preview layouts
 - No telemetry, no online accounts and no browser, WebView or Node.js runtime required
 
 ## Search terms (up to 7)
@@ -120,8 +116,7 @@ general-audience / Everyone (3+) rating.
   1. Launch LiteSee from the Start menu. A blank document opens with the editor and preview.
   2. Use File → Open (or drag a `.md` file into the window) to open `README.md` or any Markdown
      document. Type in the editor and confirm the preview updates.
-  3. Toggle View → Split / Editor / Preview, switch Edit → Language and View → Theme, and open
-     View → Outline.
+  3. Toggle View → Split / Editor / Preview, switch View → Theme, and open View → Outline.
   4. Use File → Export as HTML and File → Export as Word document, saving to Documents.
   5. Right-click a `.md` file in File Explorer → Open with → LiteSee (on a clean install the user
      chooses the app once); confirm the file opens in LiteSee.

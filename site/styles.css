@@ -745,7 +745,7 @@ kbd {
 
 .export-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 18px;
 }
 .export-card {
@@ -806,31 +806,6 @@ kbd {
   box-shadow: 0 0 0 3px rgba(139, 92, 246, .16);
 }
 .export-card code { white-space: normal; }
-
-.adapt-callout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 22px 32px;
-  margin-top: 22px;
-  padding: 28px 30px;
-  border: 1px solid rgba(167, 139, 250, .22);
-  border-radius: var(--radius);
-  background: linear-gradient(120deg, rgba(79, 70, 229, .18), rgba(147, 51, 234, .1));
-}
-.adapt-callout h3 { margin: 0 0 6px; font-size: 1.1rem; letter-spacing: -.015em; }
-.adapt-callout p { max-width: 600px; margin: 0; color: var(--muted); font-size: .93rem; line-height: 1.65; }
-.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip {
-  padding: 6px 11px;
-  border: 1px solid rgba(255, 255, 255, .13);
-  border-radius: 999px;
-  background: rgba(8, 7, 18, .35);
-  color: #ded8fb;
-  font-size: .8rem;
-  font-weight: 600;
-}
 
 /* ---------------------------------------------------------------- Privacy */
 
@@ -1266,11 +1241,6 @@ kbd {
 @media (max-width: 1040px) {
   .section { padding: 88px 0; }
   .feature-grid { grid-template-columns: repeat(2, 1fr); }
-  .export-grid { grid-template-columns: 1fr; }
-  .export-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
-  .export-card .export-badge { grid-column: 1 / -1; }
-  .export-card h3, .export-card > p { grid-column: 1; }
-  .export-card ul { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; }
   .download-panel { gap: 32px; padding: 38px; }
   .shortcuts-grid { gap: 38px; }
 }
@@ -1328,9 +1298,7 @@ kbd {
   .feature-grid { grid-template-columns: 1fr; gap: 14px; }
   .demo-body { grid-template-columns: 1fr; }
   .demo-source { border-right: 0; border-bottom: 1px solid var(--border); }
-  .export-card { display: flex; }
-  .export-card ul { margin-top: 18px; }
-  .adapt-callout { padding: 24px 22px; }
+  .export-grid { grid-template-columns: 1fr; }
   .shortcut-list { grid-template-columns: 1fr; }
   .download-panel { padding: 28px 22px; border-radius: 20px; }
   .privacy-visual { padding: 24px 20px; }

@@ -30,7 +30,7 @@ packaging/store/
 
 ## 2. 产品标识（已预置）
 
-本项目在 Partner Center 的产品标识已经写进 `build-msix.ps1` 作为默认值：
+英文 / 国际版（`litesee.exe`）在 Partner Center 的产品标识已经写进 `build-msix.ps1` 作为默认值：
 
 | 清单字段 | Partner Center 字段 | 值 |
 | --- | --- | --- |
@@ -48,6 +48,9 @@ packaging/store/
 | `-PublisherDisplayName` | `LITESEE_PUBLISHER_DISPLAY_NAME` |
 
 > 清单里的 `Identity` 三项必须与 Partner Center「产品管理 → 产品标识」页完全一致，否则商店会拒绝上传或认证失败。
+>
+> **中文版是另一个独立可执行程序**（`litesee-zh.exe`），需要单独保留一个 Store 产品并使用该产品的
+> 三项标识（`-Edition zh` 打包）。同一个 `Identity Name` 不能同时作为英文版和中文版两个产品上架。
 
 ## 3. 图标资源
 
@@ -70,7 +73,14 @@ cargo run --release --example make_icon
 ## 4. 构建
 
 ```powershell
+# 英文 / 国际版（默认）：litesee.exe
 pwsh -File packaging/msix/build-msix.ps1 -PackageVersion 1.0.0.0
+
+# 简体中文版：litesee-zh.exe（用中文版自己的 Store 产品标识）
+pwsh -File packaging/msix/build-msix.ps1 -Edition zh -PackageVersion 1.0.0.0 `
+  -IdentityName '<中文版 Identity Name>' `
+  -Publisher 'CN=<中文版 Publisher GUID>' `
+  -PublisherDisplayName '<中文版发布者显示名>'
 ```
 
 产物都在 `dist/msix/` 下（`/dist` 已在 `.gitignore` 里）：
@@ -106,6 +116,7 @@ MSIX 版本是四段整数 `Major.Minor.Build.Revision`：
 
 | 参数 | 说明 |
 | --- | --- |
+| `-Edition en\|zh` | 打包哪个可执行程序：`en` 英文 / 国际版 `litesee.exe`（默认）；`zh` 中文版 `litesee-zh.exe`。清单语言随之为 `en-US` / `zh-CN` |
 | `-DisplayName` | 清单里的 DisplayName（默认 `LiteSee`），须匹配商店保留的名称 |
 | `-Architecture x64\|x86\|arm64` | 一般不用传，从 `-Target` 推出 |
 | `-Target <三元组>` | 交叉编译目标（如 `aarch64-pc-windows-msvc`） |
@@ -135,8 +146,8 @@ pwsh -File packaging/msix/build-msix.ps1 -Target aarch64-pc-windows-msvc ...
    > telemetry, no online accounts, and no advertising.
 
    中文文案与认证备注见 `packaging/store/listing.zh-CN.md`。
-3. **Store listing**：按语言粘贴 `packaging/store/listing.en-US.md` 和
-   `listing.zh-CN.md` 里的文案；素材（图标、截图）清单见 `packaging/store/README.md`。
+3. **Store listing**：英文 / 国际版产品上传 `packaging/store/listing.en-US.md` 的文案；中文版
+   产品上传 `listing.zh-CN.md` 的文案。素材（图标、截图）清单见 `packaging/store/README.md`。
    隐私政策 URL 可把 `packaging/store/privacy-policy.md` 的文本托管在任何公开页面后填入。
 4. **Age rating**：完成 IARC 问卷（没有不当内容、没有用户互动/广告/内购）。
 5. **Notes for certification**：粘贴 listing 文件里的测试步骤与 `runFullTrust` 说明。
@@ -179,13 +190,13 @@ pwsh -File packaging/msix/build-msix.ps1 -Target aarch64-pc-windows-msvc ...
 
 ## 7. 包里有什么 / 清单要点
 
-- `litesee.exe`：与 `build-release.ps1` 相同的 release 构建（PE 里带图标资源）。
+- `litesee.exe`（默认）或 `litesee-zh.exe`（`-Edition zh`）：与 `build-release.ps1` 相同的 release 构建（PE 里带图标资源）。
 - `LICENSE.txt`：MIT 许可证（随二进制分发）。
 - `AppxManifest.xml`：由 `Package.appxmanifest.in` 展开。
   - `EntryPoint="Windows.FullTrustApplication"` + `rescap:runFullTrust`：完整信任 Win32 桌面程序。
   - 只申请 `runFullTrust`，没有网络等其它能力。
   - 最低系统 `Windows.Desktop 10.0.17763.0`（Windows 10 1809），`MaxVersionTested 10.0.26100.0`。
-  - `en-US` / `zh-CN` 两种语言；界面语言由应用内的 Language 菜单切换。
+  - 清单语言：英文 / 国际版 `en-US`，中文版 `zh-CN`；每个可执行程序只有自己版本的界面语言。
   - 注册 `.md` / `.markdown` 文件关联（只是"打开方式"候选，不抢默认程序）。从资源管理器用
     LiteSee 打开文件时路径作为第一个参数传入，`src/app.rs` 已经支持。文件关联不会自动打开
     应用内其它逻辑，也不会绕过未保存确认。

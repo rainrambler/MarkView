@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#080712">
 
   <title>LiteSee — Native Markdown editor for Windows</title>
-  <meta name="description" content="LiteSee is a native Markdown editor and viewer for Windows: live split-view preview, Mermaid diagrams, LaTeX math, clickable task lists, and Word, HTML and article export. Free, open source and offline by design.">
+  <meta name="description" content="LiteSee is a native Markdown editor and viewer for Windows: live split-view preview, Mermaid diagrams, LaTeX math, clickable task lists, and Word and HTML export. Free, open source and offline by design.">
   <meta name="author" content="The LiteSee Authors">
 
   <meta property="og:type" content="website">
@@ -38,7 +38,7 @@
     "name": "LiteSee",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Windows 10 (1809 or later), Windows 11",
-    "description": "A native Markdown editor and viewer for Windows with a live preview, native Mermaid diagrams, LaTeX math, clickable task lists, and Word, HTML and article export.",
+    "description": "A native Markdown editor and viewer for Windows with a live preview, native Mermaid diagrams, LaTeX math, clickable task lists, and Word and HTML export.",
     "license": "https://opensource.org/licenses/MIT",
     "codeRepository": "https://github.com/rainrambler/litesee",
     "downloadUrl": "https://github.com/rainrambler/litesee/releases/latest",
@@ -98,7 +98,7 @@
         <ul class="hero-meta" aria-label="Highlights">
           <li>Free &amp; open source</li>
           <li>Windows 10 1809+ / 11</li>
-          <li>English &amp; 简体中文</li>
+          <li>English interface</li>
         </ul>
       </div>
 
@@ -209,8 +209,8 @@
             <span class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h12"/><path d="M19 6h1M19 18h1"/></svg>
             </span>
-            <h3>Outline &amp; reading themes</h3>
-            <p>Jump to any heading from the outline sidebar. Default, WeChat and Zhihu reading modes tune typography and colours in light or dark.</p>
+            <h3>Outline sidebar</h3>
+            <p>Jump to any heading from the outline sidebar. Light, dark and system themes keep the editor and preview comfortable in any setting.</p>
           </article>
 
           <article class="feature-card reveal">
@@ -223,10 +223,10 @@
 
           <article class="feature-card reveal">
             <span class="feature-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v12H9l-4 4z"/><path d="M9 8h6M9 11h4"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 11h18"/></svg>
             </span>
-            <h3>Publish-ready article export</h3>
-            <p>Copy inline-styled HTML made for WeChat and Zhihu editors, or export a self-contained HTML page or an editable Word document.</p>
+            <h3>Smooth file workflow</h3>
+            <p>Recent files, drag and drop, command-line file arguments and unsaved-change prompts keep longer writing sessions moving.</p>
           </article>
 
           <article class="feature-card reveal">
@@ -312,32 +312,7 @@
               <li>Stays editable and self-contained in Microsoft Word</li>
             </ul>
           </article>
-
-          <article class="export-card reveal">
-            <span class="export-badge">clipboard</span>
-            <h3>Article HTML for WeChat &amp; Zhihu</h3>
-            <p>Inline-styled HTML copied straight into the article editor — no stripped styles, no leftover tags.</p>
-            <ul>
-              <li>Code blocks coloured inline, formulas and Mermaid baked into images</li>
-              <li>Platform rules flatten footnotes and rewrite links where needed</li>
-              <li>Local or <code>data:</code> images are flagged before copying</li>
-            </ul>
-          </article>
         </div>
-
-        <aside class="adapt-callout reveal" aria-label="Source adaptation">
-          <div>
-            <h3>Source adaptation for WeChat &amp; Zhihu</h3>
-            <p>Rewrite links, footnotes, alerts and heading levels for the target platform, normalise blank lines, and preview every change before applying it.</p>
-          </div>
-          <div class="chip-row" aria-label="Adaptable rules">
-            <span class="chip">Links</span>
-            <span class="chip">Footnotes</span>
-            <span class="chip">Alerts</span>
-            <span class="chip">Headings</span>
-            <span class="chip">Blank lines</span>
-          </div>
-        </aside>
       </div>
     </section>
 
@@ -477,7 +452,7 @@ cargo build --release
           <details class="reveal">
             <summary>Can I export to Word or HTML?</summary>
             <div class="faq-answer">
-              <p>Yes. Export a real, editable Word document (<code>.docx</code>) with native headings, lists, tables, links and embedded images, diagrams and formulas. Or export a single self-contained HTML file with a theme-aware stylesheet and vector formulas. For WeChat and Zhihu, copy inline-styled article HTML straight into the editor.</p>
+              <p>Yes. Export a real, editable Word document (<code>.docx</code>) with native headings, lists, tables, links and embedded images, diagrams and formulas. Or export a single self-contained HTML file with a theme-aware stylesheet and vector formulas.</p>
             </div>
           </details>
           <details class="reveal">

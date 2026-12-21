@@ -75,7 +75,13 @@ $url = 'file:///' + ((Resolve-Path site\tools\og-card.html).Path -replace '\\','
   the "Microsoft Store · Coming soon" pill in the download panel with the store link, and update
   the FAQ answer about store availability.
 - **Copy:** product claims should stay in sync with `README.md` (features, formats, system
-  requirements). Update `listing.en-US.md` in `packaging/store/` when store copy changes.
+  requirements). This site describes the English / international edition (`litesee.exe`) and
+  intentionally omits the Chinese-edition-only article beautification tools (WeChat/Zhihu);
+  keep those out of the English site and `listing.en-US.md`.
+  Update `listing.en-US.md` in `packaging/store/` when store copy changes.
+- **Editions:** both executables are built from the same codebase; `litesee.exe` is the English /
+  international edition and `litesee-zh.exe` is the Simplified Chinese edition. Mention that the
+  English edition is structured to add more Western languages later.
 - **Screenshot:** the hero uses `assets/screenshot-split-1920.webp` / `.png`; replace the master
   in `assets/screenshots/app.png` (for example with a new capture from the app's screenshot hook)
   and rerun `build_assets.py`.

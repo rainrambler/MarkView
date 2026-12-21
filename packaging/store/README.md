@@ -36,7 +36,7 @@
 # 先把窗口调到至少 1366×768（建议 1920×1080）并让它记住尺寸；带图片的文档给足解码帧数
 $env:LITESEE_SCREENSHOT = "$PWD\shot-mermaid.png"
 $env:LITESEE_SCREENSHOT_FRAMES = '120'
-cargo run --release -- tests/fixtures/article-wechat.md
+cargo run --release --bin litesee-zh -- tests/fixtures/article-wechat.md
 Remove-Item Env:LITESEE_SCREENSHOT, Env:LITESEE_SCREENSHOT_FRAMES
 ```
 

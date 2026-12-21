@@ -9,7 +9,8 @@ double-click.
 ![LiteSee showing a Markdown document split into an editor and a live preview](assets/screenshots/app.png)
 
 ```bash
-cargo run                        # open a blank document
+cargo run                        # litesee.exe — English / international edition
+cargo run --bin litesee-zh       # litesee-zh.exe — Simplified Chinese edition
 cargo run -- notes.md            # open a file (or just drag one into the window)
 ```
 
@@ -26,9 +27,6 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   and the first header cell is selected for typing.
 - Insert a local image as a path relative to the document (falling back to an absolute `file://`
   URI when needed); a selection becomes the image's alt text.
-- **Source adaptation**: Edit → Adapt for WeChat / Zhihu rewrites links, footnotes, alerts and
-  heading levels for the target platform and normalises blank lines. Rules are toggleable and a
-  change preview is shown before applying. No shortcut key.
 - Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches. ⌘H adds a replace
   row for replacing the current match or all matches at once; replacements are case-sensitive
   aware, handle multi-byte text, and wrap around to the next match.
@@ -43,8 +41,6 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   text and it follows the light/dark theme. Broken formulas fall back to showing their source.
 - **Task-list checkboxes in the preview are clickable**, and the change is written back to the
   source text.
-- **Reading themes**: View → Reading theme switches between Default, WeChat and Zhihu layouts —
-  font sizes, text/code colours and a centred 677/690px reading column, in both light and dark mode.
 
 **Files**
 - Native file dialogs (rfd).
@@ -56,10 +52,6 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   Headings, lists, tables, task lists, footnotes and links become native Word objects; local
   images, Mermaid diagrams and formulas are embedded as PNGs, so the file is self-contained.
   The View → Math switch applies here too.
-- **Export as article HTML**: copy inline-styled HTML that pastes straight into the WeChat or
-  Zhihu editor (or save it as `.html`). Platform rules flatten footnotes, downgrade external
-  links to visible URLs for WeChat, colour code blocks inline, and bake formulas / Mermaid into
-  images. Risky items (local or `data:` images) are listed before copying. No shortcut key.
 - Recent-files list, drag and drop, and `litesee notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 - **External change detection**: if an open file is edited or deleted elsewhere, you're asked to
@@ -72,8 +64,12 @@ cargo run -- notes.md            # open a file (or just drag one into the window
 - Three layouts: editor only / split / preview only (⌘1 / ⌘2 / ⌘3).
 - Light and dark themes (follow the system, or force either), ⌘+ / ⌘- to zoom.
 - Window size, panel widths, preferences and recent files are all remembered.
-- **English and Simplified Chinese UI**, switchable at runtime from the *Language* menu.
-
+- **Two independent executables** built from one shared codebase:
+  - `litesee.exe` — English / international edition: core editor, preview and HTML / Word
+    export. It is structured so more Western languages can be added later.
+  - `litesee-zh.exe` — Simplified Chinese edition: adds China-focused article-publishing tools
+    (source adaptation, article HTML export and WeChat / Zhihu reading themes).
+  - The two executables keep separate preferences and do not switch into each other's language.
 ## Keyboard shortcuts
 
 On macOS these use ⌘; elsewhere `Command` maps to Ctrl.
@@ -105,7 +101,8 @@ Rust **1.95 or newer** (the crate uses edition 2024).
 git clone <this repo>
 cd litesee
 cargo build --release
-./target/release/litesee
+./target/release/litesee          # English / international edition
+./target/release/litesee-zh       # Simplified Chinese edition
 ```
 
 Or install it into your `PATH`:
@@ -120,7 +117,8 @@ macOS ignores window-level icons — the Dock and Finder only read `CFBundleIcon
 `.app` bundle. To get the real icon, build the bundle:
 
 ```bash
-packaging/build-app.sh          # -> dist/LiteSee.app
+packaging/build-app.sh                 # -> dist/LiteSee.app (English / international)
+EDITION=zh packaging/build-app.sh      # -> dist/LiteSee 中文版.app (Simplified Chinese)
 ```
 
 ### Windows executable icon
@@ -144,11 +142,13 @@ cargo run --release --example make_icon    # rewrites assets/AppIcon.ico (+ .icn
 ### Windows release package
 
 ```powershell
-pwsh -File packaging/build-release.ps1      # -> dist/litesee-<version>-<target>.zip
+pwsh -File packaging/build-release.ps1
+# -> dist/litesee-<version>-<target>.zip      English / international (litesee.exe)
+# -> dist/litesee-zh-<version>-<target>.zip   Simplified Chinese (litesee-zh.exe)
 ```
 
 It builds with `--locked`, refuses to package an executable that has no icon resource, and
-writes the zip next to a `SHA256SUMS.txt` in `sha256sum -c` format. macOS artifacts come from
+writes each zip next to a `SHA256SUMS.txt` in `sha256sum -c` format. macOS artifacts come from
 `packaging/build-app.sh` instead.
 
 ### Microsoft Store (MSIX)
@@ -175,13 +175,17 @@ build.rs           Build script: links the Windows icon resource (see above)
 examples/
   make_icon.rs     Draws every icon size from code: .ico, .icns, MSIX/Store assets
 assets/            Generated icons: AppIcon.ico (Windows), AppIcon.icns (macOS), PNG master
-packaging/         macOS bundle, Windows zip, MSIX build (packaging/msix) and Store listing (packaging/store)
+packaging/         macOS bundle, Windows zips, MSIX build (packaging/msix) and Store listing (packaging/store)
 site/              English official website (static HTML/CSS/JS; assets in site/assets, sources in site/tools)
 .github/           GitHub Actions workflow that deploys site/ to GitHub Pages
 src/
-  main.rs          Entry point: window options, drag-and-drop, render backend
+  lib.rs           Shared library: window options, drag-and-drop, render backend, run(edition)
+  edition.rs       Edition definitions: allowed languages, feature set, separate preferences
+  main.rs          Entry point for litesee.exe (English / international edition)
+  bin/
+    litesee_zh.rs  Entry point for litesee-zh.exe (Simplified Chinese edition)
   app.rs           Application state machine: action queue, main loop, shortcut table
-  beautify.rs      Article rules engine: Markdown -> inline-styled HTML plus risk notices
+  beautify.rs      Simplified Chinese edition: article rules engine (Markdown -> styled HTML + notices)
   document.rs      Document model: disk I/O, CRLF/BOM fidelity, dirty flag
   prefs.rs         Preferences (serde-persisted through eframe storage)
   i18n.rs          UI string table (English / Simplified Chinese)
@@ -285,14 +289,13 @@ cargo test
   source byte for byte.
 - `i18n.rs` — placeholder filling, English singular/plural selection, and a check that both
   language tables stay in lockstep.
+- `edition.rs` — the two editions expose separate languages and preference files, and only the
+  Simplified Chinese edition enables article beautification (the English preview ignores the
+  WeChat / Zhihu reading themes).
 
 `tests/fixtures/linetest.md` is a manual fixture: each line carries its own number inside the
 text, so you can open it (`cargo run -- tests/fixtures/linetest.md`) and confirm that the gutter
 agrees with what the document says.
-
-`tests/fixtures/article-wechat.md` covers the article-export edge cases (external links, local
-and remote images, footnotes, tables, task lists, formulas and Mermaid). Open it, run the File →
-Export as article HTML action, paste into the target editor and compare against the risk list.
 
 ## Dependencies
 
@@ -304,9 +307,9 @@ Export as article HTML action, paste into the target editor and compare against 
 | `ratex-parser` / `ratex-layout` / `ratex-svg` | LaTeX math: parse, layout, SVG export (KaTeX's Rust port) |
 | `resvg` | Rasterising the math SVG (already pulled in by `merman`) |
 | `zip` | Packing the OOXML parts into a `.docx` (deflate only) |
-| `base64` | Decoding `data:` image URIs during Word export; embedding article images and formulas |
-| `arboard` | Writing the `text/html` clipboard flavour for the WeChat / Zhihu export |
-| `syntect` (html) | Inline-coloured code blocks in article export |
+| `base64` | Decoding `data:` image URIs during Word export |
+| `arboard` | Simplified Chinese edition: writing the `text/html` clipboard flavour for article export |
+| `syntect` (html) | Simplified Chinese edition: inline-coloured code blocks in article export |
 | `egui_extras` | syntect syntax highlighting, image loading |
 | `rfd` | Native file dialogs |
 | `skrifa` | Validating that system fonts parse and reading their metrics (epaint panics if they do not parse) |

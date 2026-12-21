@@ -10,11 +10,10 @@ LiteSee is a native, offline Markdown editor and viewer published by The LiteSee
   advertising, and no crash-reporting upload. The app package requests no network capability.
 - **Your documents stay on your device.** Files are opened from and saved to the locations you
   choose. The app does not upload document contents anywhere.
-- **Settings stay on your device.** Preferences (language, theme, layout, zoom), window state and
-  the recent-file list are stored locally on your device by the application framework so the app
+- **Settings stay on your device.** Preferences (theme, layout and zoom), window state and the
+  recent-file list are stored locally on your device by the application framework so the app
   can restore them. They are removed when you uninstall the app or clear its app data.
-- **Clipboard.** The article export feature copies HTML to the Windows clipboard only when you
-  explicitly choose Copy.
+- **Clipboard.** LiteSee uses the Windows clipboard only when you copy or paste text yourself.
 - **Children's privacy.** The app does not knowingly collect information from anyone, including
   children.
 - **Changes.** If this policy changes, the updated text will be published with a new date.

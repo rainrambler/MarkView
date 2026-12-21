@@ -17,6 +17,7 @@ use egui_extras::syntax_highlighting::CodeTheme;
 use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform, RewriteOptions};
 use crate::document::{DiskConflict, DocError, Document};
 use crate::docx;
+use crate::edition::Edition;
 use crate::fonts;
 use crate::i18n::{Language, fill};
 use crate::insert::TableAlign;
@@ -275,6 +276,21 @@ pub enum Action {
     InsertImage,
 }
 
+impl Action {
+    /// 是否属于只在中文版提供的文章美化功能（源码适配 / 文章 HTML 导出 / 阅读主题）。
+    fn is_article_beautify(&self) -> bool {
+        matches!(
+            self,
+            Self::ExportArticleHtml
+                | Self::CopyArticleHtml
+                | Self::SaveArticleHtml
+                | Self::OpenAdaptSource(_)
+                | Self::AdaptSource
+                | Self::SetArticleTheme(_)
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
     Info,
@@ -345,6 +361,8 @@ impl Toast {
 }
 
 pub struct App {
+    /// 当前可执行程序的版本（英文 / 国际版或中文版），决定可用语言和功能集。
+    pub edition: Edition,
     pub doc: Document,
     pub prefs: Preferences,
     pub cache: CommonMarkCache,
@@ -379,7 +397,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, edition: Edition) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let font_path = fonts::install(&cc.egui_ctx);
 
@@ -387,6 +405,11 @@ impl App {
             .storage
             .and_then(|storage| eframe::get_value::<Preferences>(storage, PREFS_KEY))
             .unwrap_or_default();
+        // 偏好里的语言必须属于当前可执行程序。中文版和英文 / 国际版各用独立存储，
+        // 这里再兜一层，避免旧配置或手工改文件把另一版本的语言带进来。
+        if !edition.allows_language(prefs.language) {
+            prefs.language = edition.default_language();
+        }
         prefs.prune_recent();
         prefs.zoom = prefs.zoom.clamp(
             *Preferences::ZOOM_RANGE.start(),
@@ -394,6 +417,7 @@ impl App {
         );
 
         let mut app = Self {
+            edition,
             doc: Document::untitled(),
             prefs,
             cache: CommonMarkCache::default(),
@@ -851,6 +875,12 @@ impl App {
             let action = actions[index].clone();
             index += 1;
 
+            // 版本功能分开：只有中文版提供文章美化。菜单里已经隐藏，这里再兜一层，
+            // 保证排队的动作（或测试 / 旧脚本路径）在英文 / 国际版下也不会生效。
+            if !self.edition.has_article_beautify() && action.is_article_beautify() {
+                continue;
+            }
+
             match action {
                 Action::New => {
                     if self.guard(AfterDiscard::NewFile) {
@@ -959,7 +989,12 @@ impl App {
                     }
                 }
                 Action::SetArticleTheme(theme) => self.prefs.article_theme = theme,
-                Action::SetLanguage(language) => self.prefs.language = language,
+                Action::SetLanguage(language) => {
+                    // 只接受当前可执行程序允许的语言；英文 / 国际版后续扩语言也只改 Edition。
+                    if self.edition.allows_language(language) {
+                        self.prefs.language = language;
+                    }
+                }
                 Action::ToggleOutline => self.prefs.show_outline = !self.prefs.show_outline,
                 Action::ToggleLineNumbers => {
                     self.prefs.show_line_numbers = !self.prefs.show_line_numbers;
@@ -1332,6 +1367,25 @@ static SHORTCUTS: &[(KeyboardShortcut, Action)] = &[
 mod tests {
     use super::*;
 
+    #[test]
+    fn article_beautify_actions_are_language_gated() {
+        // 英文界面下这些动作会被 handle_actions 统一跳过；普通导出不受影响。
+        let gated = [
+            Action::ExportArticleHtml,
+            Action::CopyArticleHtml,
+            Action::SaveArticleHtml,
+            Action::OpenAdaptSource(Platform::WeChat),
+            Action::OpenAdaptSource(Platform::Zhihu),
+            Action::AdaptSource,
+            Action::SetArticleTheme(ArticleTheme::WeChat),
+            Action::SetArticleTheme(ArticleTheme::Zhihu),
+        ];
+        assert!(gated.iter().all(Action::is_article_beautify));
+        assert!(!Action::ExportHtml.is_article_beautify());
+        assert!(!Action::ExportDocx.is_article_beautify());
+        assert!(!Action::SetLanguage(Language::En).is_article_beautify());
+    }
+
     /// 同一个按键绑两个动作时，`consume_shortcut` 只会轮到第一个 —— 第二个静默失效。
     #[test]
     fn no_duplicate_bindings() {
@@ -1442,6 +1496,7 @@ mod tests {
         std::fs::write(&file, "hello").expect("临时文件应当写成功");
 
         let mut app = App {
+            edition: Edition::International,
             doc: Document::untitled(),
             prefs: Preferences {
                 recent: vec![file.clone()],
@@ -1517,6 +1572,7 @@ mod tests {
         doc.dirty = true;
 
         let mut app = App {
+            edition: Edition::International,
             doc,
             prefs: Preferences::default(),
             cache: CommonMarkCache::default(),
@@ -1557,6 +1613,7 @@ mod tests {
 
     fn app_with(doc: Document, ctx: &Context) -> App {
         App {
+            edition: Edition::International,
             doc,
             prefs: Preferences::default(),
             cache: CommonMarkCache::default(),

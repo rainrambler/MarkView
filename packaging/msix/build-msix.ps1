@@ -2,6 +2,11 @@
     把 Windows 版打成可提交 Microsoft Store 的 MSIX（以及推荐上传的 .msixupload）。
 
         pwsh -File packaging/msix/build-msix.ps1
+        pwsh -File packaging/msix/build-msix.ps1 -Edition zh
+
+    -Edition 选择要打包的可执行程序（默认 en）：
+        en  英文 / 国际版 litesee.exe（不含中文平台文章美化；当前 Store 产品使用它）
+        zh  简体中文版 litesee-zh.exe（完整功能；需要为该版本单独准备一个 Store 产品标识）
 
     产物（都在 dist/msix/ 下，`/dist` 已在 .gitignore 里）：
         LiteSee_<四段版本>_<arch>.msix          交给 Partner Center 的包（不需要自己签名，商店会重签）
@@ -41,6 +46,10 @@ param(
 
     # 商店里保留的应用名称（清单 DisplayName；Partner Center 检查它是否匹配保留名称）
     [string]$DisplayName = 'LiteSee',
+
+    # 要打包的版本：en = 英文 / 国际版 litesee.exe（默认）；zh = 中文版 litesee-zh.exe
+    [ValidateSet('en', 'zh')]
+    [string]$Edition = 'en',
 
     # MSIX 版本：三段 x.y.z 或四段 x.y.z.0
     [string]$PackageVersion,
@@ -199,11 +208,18 @@ try {
         throw 'DisplayName / PublisherDisplayName 过长（清单上限 256 字符）'
     }
 
+    if ($Edition -eq 'zh' -and $IdentityName -eq 'VeriToken.LiteSee') {
+        Write-Warning '中文版与英文版是两个独立可执行程序；这里仍用 VeriToken.LiteSee 打包。若中文版要单独上架，请用 -IdentityName / -Publisher / -PublisherDisplayName 传入中文版自己的 Store 产品标识。'
+    }
+
+    $binaryName = if ($Edition -eq 'zh') { 'litesee-zh.exe' } else { 'litesee.exe' }
+    $manifestLanguage = if ($Edition -eq 'zh') { 'zh-CN' } else { 'en-US' }
+
     $description = (Select-String -LiteralPath (Join-Path $Root 'Cargo.toml') -Pattern '^description\s*=\s*"([^"]+)"' |
         Select-Object -First 1).Matches[0].Groups[1].Value
     if (-not $description) { $description = 'A native Markdown editor and viewer with live preview' }
 
-    Write-Host "==> LiteSee $msixVersion · $arch · $Target"
+    Write-Host "==> LiteSee $msixVersion · $arch · $Target · $Edition（$binaryName）"
     Write-Host "    Identity  $IdentityName"
     Write-Host "    Publisher $Publisher"
 
@@ -220,9 +236,9 @@ try {
     }
 
     $exe = if ($isHost) {
-        Join-Path $Root 'target\release\litesee.exe'
+        Join-Path $Root "target\release\$binaryName"
     } else {
-        Join-Path $Root "target\$Target\release\litesee.exe"
+        Join-Path $Root "target\$Target\release\$binaryName"
     }
     if ($Rebuild -or -not (Test-Path -LiteralPath $exe)) {
         Write-Host "==> cargo build $($cargoCommon -join ' ')"
@@ -292,7 +308,7 @@ try {
     if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'litesee.exe')
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $stage $binaryName)
     Copy-Item -LiteralPath $assetDir -Destination (Join-Path $stage 'Assets') -Recurse
     if (Test-Path -LiteralPath (Join-Path $Root 'LICENSE')) {
         Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
@@ -308,6 +324,8 @@ try {
         '{{DESCRIPTION}}'            = $description
         '{{VERSION}}'                = $msixVersion
         '{{ARCH}}'                   = $arch
+        '{{EXECUTABLE}}'             = $binaryName
+        '{{LANGUAGE}}'               = $manifestLanguage
     }
     foreach ($token in $tokens.Keys) {
         $manifestTemplate = $manifestTemplate.Replace($token, [System.Security.SecurityElement]::Escape([string]$tokens[$token]))
@@ -322,6 +340,9 @@ try {
     if ($identity.Name -ne $IdentityName -or $identity.Publisher -ne $Publisher -or $identity.Version -ne $msixVersion -or $identity.ProcessorArchitecture -ne $arch) {
         throw '生成的 AppxManifest.xml 与传入的标识/版本不一致'
     }
+    if ($parsedManifest.Package.Applications.Application.Executable -ne $binaryName) {
+        throw "生成的 AppxManifest.xml 可执行文件不是 $binaryName"
+    }
 
     # ---- resources.pri ----
     # scale-* / targetsize-* 资源只有在 PRI 里才能被外壳按缩放选中。createconfig 默认会写出
@@ -330,7 +351,7 @@ try {
     $makepri = Find-SdkTool 'makepri.exe'
     $makeappx = Find-SdkTool 'makeappx.exe'
     $priconfig = Join-Path $dist 'priconfig.xml'
-    Invoke-Native -Exe $makepri -Arguments @('createconfig', '/cf', $priconfig, '/dq', 'en-US_zh-CN', '/o') -What 'makepri createconfig' | Out-Null
+    Invoke-Native -Exe $makepri -Arguments @('createconfig', '/cf', $priconfig, '/dq', $manifestLanguage, '/o') -What 'makepri createconfig' | Out-Null
     [xml]$priXml = Get-Content -LiteralPath $priconfig -Raw -Encoding UTF8
     $packagingNode = $priXml.SelectSingleNode('/resources/packaging')
     if ($packagingNode) { [void]$priXml.DocumentElement.RemoveChild($packagingNode) }
@@ -361,14 +382,14 @@ try {
     # 解包回读：makeappx unpack 会逐块核对 AppxBlockMap 哈希，顺便确认清单、PRI、图标真的在包里
     $verifyDir = Join-Path $dist 'verify'
     Invoke-Native -Exe $makeappx -Arguments @('unpack', '/p', $msix, '/d', $verifyDir, '/o') -What 'makeappx unpack（回读校验）' | Out-Null
-    foreach ($required in @('AppxManifest.xml', 'AppxBlockMap.xml', 'resources.pri', 'litesee.exe', 'LICENSE.txt', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.scale-400.png')) {
+    foreach ($required in @('AppxManifest.xml', 'AppxBlockMap.xml', 'resources.pri', $binaryName, 'LICENSE.txt', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.scale-400.png')) {
         if (-not (Test-Path -LiteralPath (Join-Path $verifyDir $required))) {
             throw "回读的 MSIX 里缺少 $required"
         }
     }
     $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-    $packedExeHash = (Get-FileHash -LiteralPath (Join-Path $verifyDir 'litesee.exe') -Algorithm SHA256).Hash
-    if ($exeHash -ne $packedExeHash) { throw '包里的 litesee.exe 与构建产物不一致' }
+    $packedExeHash = (Get-FileHash -LiteralPath (Join-Path $verifyDir $binaryName) -Algorithm SHA256).Hash
+    if ($exeHash -ne $packedExeHash) { throw "包里的 $binaryName 与构建产物不一致" }
     Remove-Item -LiteralPath $verifyDir -Recurse -Force
 
     # ---------------------------------------------------------------- .msixupload

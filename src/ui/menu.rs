@@ -5,7 +5,7 @@ use egui::{KeyboardShortcut, MenuBar, Ui};
 
 use crate::app::{Action, App};
 use crate::beautify::Platform;
-use crate::i18n::{Language, fill};
+use crate::i18n::fill;
 use crate::prefs::{ArticleTheme, ViewMode};
 use crate::shortcuts::{self, keys};
 
@@ -15,8 +15,15 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
     let key = |shortcut: KeyboardShortcut| shortcuts::label(&ctx, shortcut);
 
     // 只借用这几个字段。若在这里留着 `app` 再用，借用检查器会认为重借用冲突。
-    let App { prefs, doc, .. } = app;
+    let App {
+        prefs,
+        doc,
+        edition,
+        ..
+    } = app;
     let s = prefs.language.strings();
+    // 版本功能分开：文章美化（源码适配 / 文章 HTML / 公众号与知乎阅读主题）只在中文版出现。
+    let article_tools = edition.has_article_beautify();
 
     egui::Panel::top("litesee.menu.bar").show(ui, |ui| {
         MenuBar::new().ui(ui, |ui| {
@@ -42,7 +49,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 if item(ui, s.item_export_docx, &key(keys::EXPORT_DOCX)) {
                     actions.push(Action::ExportDocx);
                 }
-                if item(ui, s.item_export_article, "") {
+                if article_tools && item(ui, s.item_export_article, "") {
                     actions.push(Action::ExportArticleHtml);
                 }
                 ui.separator();
@@ -115,13 +122,15 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                     actions.push(Action::SetHeading(3));
                 }
                 ui.separator();
-                if item(ui, s.item_adapt_wechat, "") {
-                    actions.push(Action::OpenAdaptSource(Platform::WeChat));
+                if article_tools {
+                    if item(ui, s.item_adapt_wechat, "") {
+                        actions.push(Action::OpenAdaptSource(Platform::WeChat));
+                    }
+                    if item(ui, s.item_adapt_zhihu, "") {
+                        actions.push(Action::OpenAdaptSource(Platform::Zhihu));
+                    }
+                    ui.separator();
                 }
-                if item(ui, s.item_adapt_zhihu, "") {
-                    actions.push(Action::OpenAdaptSource(Platform::Zhihu));
-                }
-                ui.separator();
                 if item(ui, s.item_find, &key(keys::FIND)) {
                     actions.push(Action::OpenFind);
                 }
@@ -168,18 +177,23 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 ui.separator();
 
                 // 阅读主题：必须是 SubMenuButton，否则点一下就把整个 View 菜单关掉
-                // （和 File → Open Recent 同一个坑）。
-                SubMenuButton::new(s.article_reading_theme).ui(ui, |ui| {
-                    for theme in ArticleTheme::ALL {
-                        if ui
-                            .add(egui::Button::new(theme.label(s)).selected(prefs.article_theme == theme))
-                            .clicked()
-                        {
-                            actions.push(Action::SetArticleTheme(theme));
+                // （和 File → Open Recent 同一个坑）。中英文版功能分开：只在中文版出现。
+                if article_tools {
+                    SubMenuButton::new(s.article_reading_theme).ui(ui, |ui| {
+                        for theme in ArticleTheme::ALL {
+                            if ui
+                                .add(
+                                    egui::Button::new(theme.label(s))
+                                        .selected(prefs.article_theme == theme),
+                                )
+                                .clicked()
+                            {
+                                actions.push(Action::SetArticleTheme(theme));
+                            }
                         }
-                    }
-                });
-                ui.separator();
+                    });
+                    ui.separator();
+                }
 
                 if ui
                     .add(
@@ -253,18 +267,22 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
             });
 
             // ---------------------------------------------------------- 语言
-            MenuButton::new(s.menu_language).ui(ui, |ui| {
-                for language in Language::ALL {
-                    // 语言名各自用母语写（English / 简体中文），所以这里不套用当前语言的标签
-                    let selected = prefs.language == language;
-                    if ui
-                        .add(egui::Button::new(language.label()).selected(selected))
-                        .clicked()
-                    {
-                        actions.push(Action::SetLanguage(language));
+            // 只有一个可选语言时不必显示语言菜单；英文 / 国际版以后加入其他西方语言，
+            // 在 `Edition::languages` 里追加后这里会自动列出。
+            if edition.languages().len() > 1 {
+                MenuButton::new(s.menu_language).ui(ui, |ui| {
+                    for &language in edition.languages() {
+                        // 语言名各自用母语写（English / 简体中文），所以这里不套用当前语言的标签
+                        let selected = prefs.language == language;
+                        if ui
+                            .add(egui::Button::new(language.label()).selected(selected))
+                            .clicked()
+                        {
+                            actions.push(Action::SetLanguage(language));
+                        }
                     }
-                }
-            });
+                });
+            }
 
             // ---------------------------------------------------------- 帮助
             MenuButton::new(s.menu_help).ui(ui, |ui| {
