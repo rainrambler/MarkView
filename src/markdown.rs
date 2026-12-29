@@ -172,24 +172,58 @@ pub fn byte_to_char(text: &str, byte: usize) -> usize {
     text[..byte.min(text.len())].chars().count()
 }
 
-/// 指定行（0 基）第一个字符的字符序号（不是字节序号）。
-/// 用来把"大纲第 N 行"翻译成 TextEdit 光标位置。
-pub fn line_char_offset(text: &str, line: usize) -> usize {
-    if line == 0 {
-        return 0;
-    }
-    let mut current = 0usize;
-    let mut chars = 0usize;
-    for c in text.chars() {
-        chars += 1;
-        if c == '\n' {
-            current += 1;
-            if current == line {
-                return chars;
+/// 行首字符偏移索引：正文版本变化时构建一次，之后行列换算、大纲跳转都是 O(log n)。
+///
+/// 行号和光标位置都在编辑器里每帧要用；每帧扫全文换算在大文档上纯属浪费。
+#[derive(Debug, Clone, Default)]
+pub struct LineIndex {
+    /// 每一行首个字符的字符序号（不是字节序号）。第 0 行固定从 0 开始。
+    starts: Vec<usize>,
+    total_chars: usize,
+}
+
+impl LineIndex {
+    pub fn new(text: &str) -> Self {
+        let mut starts = vec![0usize];
+        let mut chars = 0usize;
+        for ch in text.chars() {
+            chars += 1;
+            if ch == '\n' {
+                starts.push(chars);
             }
         }
+        Self {
+            starts,
+            total_chars: chars,
+        }
     }
-    chars
+
+    /// 总行数。空文本按 1 行算，和 `text.split('\n').count()` 一致。
+    pub fn line_count(&self) -> usize {
+        self.starts.len().max(1)
+    }
+
+    /// 字符序号 -> (行, 列)，都是 0 基。越界时夹到文本末尾。
+    pub fn line_col(&self, char_index: usize) -> (usize, usize) {
+        if self.starts.is_empty() {
+            return (0, char_index);
+        }
+        let index = char_index.min(self.total_chars);
+        let line = self
+            .starts
+            .partition_point(|&start| start <= index)
+            .saturating_sub(1);
+        let column = index.saturating_sub(self.starts[line]);
+        (line, column)
+    }
+
+    /// 指定行（0 基）第一个字符的字符序号；越界返回文本末尾的字符序号。
+    pub fn line_char_offset(&self, line: usize) -> usize {
+        self.starts
+            .get(line)
+            .copied()
+            .unwrap_or(self.total_chars)
+    }
 }
 
 /// 把 Markdown 转成一份自带样式的完整 HTML。
@@ -424,6 +458,35 @@ del { color: var(--muted); }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_index_matches_linear_line_col() {
+        let text = "中文abc\n第二行\n\nlast";
+        let index = LineIndex::new(text);
+        assert_eq!(index.line_count(), 4);
+        for char_index in 0..=text.chars().count() + 3 {
+            let mut line = 0;
+            let mut column = 0;
+            for (i, ch) in text.chars().enumerate() {
+                if i >= char_index {
+                    break;
+                }
+                if ch == '\n' {
+                    line += 1;
+                    column = 0;
+                } else {
+                    column += 1;
+                }
+            }
+            assert_eq!(index.line_col(char_index), (line, column), "char {char_index}");
+        }
+        assert_eq!(index.line_char_offset(0), 0);
+        assert_eq!(index.line_char_offset(1), 6);
+        assert_eq!(index.line_char_offset(2), 10);
+        assert_eq!(index.line_char_offset(99), text.chars().count());
+        assert_eq!(LineIndex::new("").line_count(), 1);
+        assert_eq!(LineIndex::new("a\n").line_count(), 2);
+    }
 
     #[test]
     fn inline_math_is_baked_into_an_svg() {

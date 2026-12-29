@@ -33,6 +33,9 @@ use crate::i18n::{Strings, fill};
 /// 缓存里最多留几张贴图。超了就把最久没用过的那张挤出去 —— 贴图是显存，不能只进不出。
 const MAX_ENTRIES: usize = 16;
 
+/// 单个 Mermaid 块的源码长度上限，防止极端输入让布局 / 光栅化长时间占住 UI 线程。
+const MAX_SOURCE_BYTES: usize = 64 * 1024;
+
 /// 源码变了之后至少等这么久才重画。
 ///
 /// 在 Mermaid 块里逐字打字时，每敲一下都重跑一次解析+布局+光栅化太亏：
@@ -263,11 +266,11 @@ impl BlockState {
 /// 缓存键里带上深浅色、缩放比和底色：任何一样变了，图的配色或清晰度就跟着变。
 #[derive(Default)]
 pub struct MermaidCache {
-    /// 值里第二个数是最后一次被用到的 `tick`，淘汰时挑最小的。
+    /// 值里第二个数是最后一次被用到的帧号，淘汰时挑最小的；本帧用过的不会被挤掉。
     entries: HashMap<u64, (Entry, u64)>,
     /// 按块号排的状态，见 [`BlockState`]。
     blocks: Vec<BlockState>,
-    tick: u64,
+    frame: u64,
 }
 
 impl MermaidCache {
@@ -275,6 +278,11 @@ impl MermaidCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.blocks.clear();
+    }
+
+    /// 每帧开始时调用一次，驱逐时据此避开本帧正在显示的图。
+    pub fn begin_frame(&mut self) {
+        self.frame = self.frame.wrapping_add(1).max(1);
     }
 
     /// 画正文里第 `block` 个 Mermaid 块。返回 `Err` 时调用方应该退回显示源码。
@@ -285,6 +293,9 @@ impl MermaidCache {
         source: &str,
         width: f32,
     ) -> Result<(), MermaidError> {
+        if self.frame == 0 {
+            self.frame = 1;
+        }
         let ctx = ui.ctx().clone();
         let ppp = ctx.pixels_per_point();
         let dark = ui.visuals().dark_mode;
@@ -293,7 +304,6 @@ impl MermaidCache {
         let key = fingerprint(source, dark, ppp, canvas);
         let now = Instant::now();
 
-        self.tick += 1;
         if block >= self.blocks.len() {
             self.blocks
                 .resize_with(block + 1, || BlockState::new(key, now));
@@ -356,10 +366,11 @@ impl MermaidCache {
             }
         }
 
+        let frame = self.frame;
         let Some((entry, used)) = self.entries.get_mut(&draw) else {
             return Err(MermaidError::CacheMiss);
         };
-        *used = self.tick;
+        *used = frame;
 
         match entry {
             Entry::Ready(ready) => {
@@ -408,19 +419,24 @@ impl MermaidCache {
         })
     }
 
-    /// 放一张新贴图，顺手把最久没用过的那张挤出去。
+    /// 放一张新贴图，顺手把最久没用过的旧贴图挤出去。
+    ///
+    /// 只淘汰不在本帧使用中的条目：一屏同时可见的图超过上限时宁可暂时超额，
+    /// 也不要把正在显示的图挤掉、下一帧再重渲染一遍。
     fn store(&mut self, key: u64, entry: Entry) {
-        if self.entries.len() >= MAX_ENTRIES && !self.entries.contains_key(&key) {
-            let oldest = self
+        self.entries.insert(key, (entry, self.frame));
+        while self.entries.len() > MAX_ENTRIES {
+            let Some(oldest) = self
                 .entries
                 .iter()
+                .filter(|(_, (_, used))| *used < self.frame)
                 .min_by_key(|(_, (_, used))| *used)
-                .map(|(key, _)| *key);
-            if let Some(oldest) = oldest {
-                self.entries.remove(&oldest);
-            }
+                .map(|(key, _)| *key)
+            else {
+                return;
+            };
+            self.entries.remove(&oldest);
         }
-        self.entries.insert(key, (entry, self.tick));
     }
 }
 
@@ -450,6 +466,12 @@ fn render_png(
     ppp: f32,
     canvas: Color32,
 ) -> Result<Vec<u8>, MermaidError> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(MermaidError::Decode(format!(
+            "source too large: {} bytes (limit {MAX_SOURCE_BYTES})",
+            source.len()
+        )));
+    }
     // 深色界面往白里推、浅色界面往黑里推
     let step = if dark { 0.08 } else { -0.08 };
     let ink = shade(canvas, if dark { 0.75 } else { -0.75 });

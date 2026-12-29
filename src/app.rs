@@ -405,6 +405,8 @@ pub struct App {
     pub find: FindState,
     pub headings: Vec<Heading>,
     pub stats: Stats,
+    /// 行首字符偏移索引，和 `headings` / `stats` 同寿命，编辑器与大利用它做 O(log n) 换算。
+    pub line_index: markdown::LineIndex,
     pub cursor_line: usize,
     pub cursor_col: usize,
     /// 正文版本号。变了才重算大纲/统计/查找结果，避免每帧扫全文。
@@ -462,6 +464,7 @@ impl App {
             find: FindState::default(),
             headings: Vec::new(),
             stats: Stats::default(),
+            line_index: markdown::LineIndex::default(),
             cursor_line: 0,
             cursor_col: 0,
             text_version: 1,
@@ -521,6 +524,7 @@ impl App {
     fn rebuild_derived(&mut self) {
         if self.text_version != self.derived_version {
             self.derived_version = self.text_version;
+            self.line_index = markdown::LineIndex::new(&self.doc.text);
             self.headings = markdown::outline(&self.doc.text);
             self.stats = markdown::stats(&self.doc.text);
         }
@@ -1386,6 +1390,12 @@ impl eframe::App for App {
                     .show(ui, |ui| ui::editor::show(self, ui, &mut actions));
             }
             ViewMode::Preview => {
+                // 只看预览时没有编辑面板，查找栏单独占顶部一行，否则 ⌘F 毫无反应
+                if self.find.open {
+                    egui::Panel::top("litesee.find.panel").show(ui, |ui| {
+                        ui::editor::find_bar(self, ui, &mut actions);
+                    });
+                }
                 egui::CentralPanel::default_margins()
                     .show(ui, |ui| ui::preview::show(self, ui, &mut actions));
             }
@@ -1619,6 +1629,7 @@ mod tests {
             find: FindState::default(),
             headings: Vec::new(),
             stats: Stats::default(),
+            line_index: markdown::LineIndex::default(),
             cursor_line: 0,
             cursor_col: 0,
             text_version: 1,
@@ -1698,6 +1709,7 @@ mod tests {
             find: FindState::default(),
             headings: Vec::new(),
             stats: Stats::default(),
+            line_index: markdown::LineIndex::default(),
             cursor_line: 0,
             cursor_col: 0,
             text_version: 1,
@@ -1741,6 +1753,7 @@ mod tests {
             find: FindState::default(),
             headings: Vec::new(),
             stats: Stats::default(),
+            line_index: markdown::LineIndex::default(),
             cursor_line: 0,
             cursor_col: 0,
             text_version: 1,

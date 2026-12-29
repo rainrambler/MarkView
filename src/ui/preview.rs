@@ -103,6 +103,10 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
     } = app;
     let version = *text_version;
 
+    // 标记这一帧：公式 / Mermaid 缓存据此保护本帧正在显示的贴图不被淘汰
+    math.borrow_mut().begin_frame();
+    mermaid.begin_frame();
+
     let strings = prefs.language.strings();
     let mut changed = false;
     // 阅读主题：只影响预览这一块 ui，编辑器和其它面板不受牵连。

@@ -216,7 +216,7 @@ impl Document {
             LineEnding::CrLf => out.push_str(&self.text.replace('\n', "\r\n")),
         }
 
-        fs::write(path, out.as_bytes()).map_err(|source| DocError::Write {
+        Self::write_atomic(path, out.as_bytes()).map_err(|source| DocError::Write {
             path: path.to_path_buf(),
             source,
         })?;
@@ -230,6 +230,41 @@ impl Document {
         // 已经按 UTF-8 重新写回，丢失的信息无法找回但状态要如实反映
         self.lossy = false;
         Ok(())
+    }
+
+    /// 原子写盘先写到同目录临时文件再改名，避免写到一半崩溃 / 磁盘满时把原文件截断。
+    fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        use std::io::Write as _;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+        let directory = path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "document".to_owned());
+        let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let temp = directory.join(format!(
+            ".{file_name}.{}.{serial}.tmp",
+            std::process::id()
+        ));
+
+        let result = (|| {
+            let mut file = fs::File::create(&temp)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&temp, path)
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        result
     }
 
     /// 检查磁盘文件是否被外部改动或删除。返回 `Some` 只发生在冲突第一次出现时，
@@ -395,6 +430,28 @@ mod tests {
         assert_eq!(doc.conflict, None);
         assert_eq!(doc.poll_disk(), None);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn save_is_atomic_and_leaves_no_temp_files() {
+        let dir = std::env::temp_dir().join(format!("litesee-atomic-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("doc.md");
+        fs::write(&path, "old").unwrap();
+        let mut doc = Document::open(&path).unwrap();
+        doc.text = "new".to_owned();
+        doc.dirty = true;
+        doc.save().unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(leftovers.len(), 1, "保存后不应留下临时文件：{leftovers:?}");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -15,6 +15,7 @@ use egui::{
 };
 
 use crate::app::{Action, App, Reveal, editor_id};
+use crate::i18n::fill;
 use crate::insert;
 use crate::markdown::byte_to_char;
 use crate::shortcuts::fill_keys;
@@ -40,6 +41,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
             code_theme,
             focus_editor,
             reveal,
+            line_index,
             ..
         } = app;
 
@@ -51,7 +53,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
         let row_height = ui
             .ctx()
             .fonts_mut(|fonts| fonts.row_height(&TextStyle::Monospace.resolve(ui.style())));
-        let total_lines = doc.text.split('\n').count();
+        let total_lines = line_index.line_count();
         let digits = total_lines.to_string().len().max(2) as f32;
         let gutter_width = if show_numbers {
             row_height * digits * 0.62 + GUTTER_PAD * 2.0
@@ -62,7 +64,7 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
         // 光标行取上一帧的状态就够了，省得为了画一个标记把排版再来一遍
         let cursor_line_prev = TextEditState::load(ui.ctx(), editor_id())
             .and_then(|state| state.cursor.char_range())
-            .map(|range| line_col_of(&doc.text, usize::from(range.primary.index)).0);
+            .map(|range| line_index.line_col(usize::from(range.primary.index)).0);
 
         let visuals = ui.visuals().clone();
 
@@ -125,13 +127,13 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                             }
 
                             new_cursor = output.cursor_range.map(|range| {
-                                line_col_of(&doc.text, usize::from(range.primary.index))
+                                line_index.line_col(usize::from(range.primary.index))
                             });
 
                             // 跳转请求：点大纲、按 ⌘G 都会塞一个 reveal 进来
                             if let Some(target) = reveal.take() {
                                 set_selection(ui.ctx(), target.char_start, target.char_end);
-                                let line = line_col_of(&doc.text, target.char_start).0;
+                                let line = line_index.line_col(target.char_start).0;
                                 if let Some(top) = line_top(&output.galley, line) {
                                     let rect = Rect::from_min_size(
                                         pos2(output.galley_pos.x, output.galley_pos.y + top),
@@ -244,27 +246,9 @@ fn line_top(galley: &egui::Galley, target: usize) -> Option<f32> {
     found
 }
 
-/// 字符序号 -> (行, 列)，都是 0 基。一趟扫完。
-fn line_col_of(text: &str, char_index: usize) -> (usize, usize) {
-    let mut line = 0usize;
-    let mut column = 0usize;
-    for (index, ch) in text.chars().enumerate() {
-        if index >= char_index {
-            break;
-        }
-        if ch == '\n' {
-            line += 1;
-            column = 0;
-        } else {
-            column += 1;
-        }
-    }
-    (line, column)
-}
-
 // ------------------------------------------------------------------ 查找栏
 
-fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
+pub(crate) fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
     let App {
         find, doc, prefs, ..
     } = app;
@@ -317,14 +301,18 @@ fn find_bar(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                                     .color(ui.visuals().warn_fg_color),
                             );
                         } else {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} / {}",
-                                    find.current + 1,
-                                    find.matches.len()
-                                ))
-                                .small(),
-                            );
+                            let count_text = if find.truncated {
+                                format!("{} / {}+", find.current + 1, find.matches.len())
+                            } else {
+                                format!("{} / {}", find.current + 1, find.matches.len())
+                            };
+                            let label = ui.label(RichText::new(count_text).small());
+                            if find.truncated {
+                                label.on_hover_text(fill(
+                                    s.find_truncated_hint,
+                                    &[("max", &find.matches.len().to_string())],
+                                ));
+                            }
                         }
                     }
 
@@ -748,10 +736,11 @@ mod tests {
     #[test]
     fn line_col_of_counts_chars_not_bytes() {
         let text = "中文abc\n第二行";
-        assert_eq!(line_col_of(text, 0), (0, 0));
-        assert_eq!(line_col_of(text, 5), (0, 5)); // 停在 \n 之前
-        assert_eq!(line_col_of(text, 6), (1, 0)); // \n 之后
-        assert_eq!(line_col_of(text, 8), (1, 2));
+        let index = crate::markdown::LineIndex::new(text);
+        assert_eq!(index.line_col(0), (0, 0));
+        assert_eq!(index.line_col(5), (0, 5)); // 停在 \n 之前
+        assert_eq!(index.line_col(6), (1, 0)); // \n 之后
+        assert_eq!(index.line_col(8), (1, 2));
     }
 
     #[test]

@@ -30,6 +30,8 @@ pub struct FindState {
     pub replacement: String,
     pub case_sensitive: bool,
     pub matches: Vec<Match>,
+    /// 匹配总数超过 [`MAX_MATCHES`]，`matches` 只记录了前面一部分。
+    pub truncated: bool,
     /// 当前匹配在 `matches` 中的下标。
     pub current: usize,
     /// 查询串或正文变了 -> 需要重新扫描。避免每帧都扫全文。
@@ -82,23 +84,15 @@ impl FindState {
         self.matches.clear();
 
         if self.query.is_empty() {
+            self.truncated = false;
             self.current = 0;
             return;
         }
 
-        if self.case_sensitive {
-            scan(text, &self.query, &mut self.matches);
-        } else {
-            // 注意：某些语言（如土耳其语 İ）小写化会改变字节长度，这里按
-            // "长度不变" 的常见情况处理，错位只会让高亮偏一个字符，不会 panic。
-            let hay = text.to_lowercase();
-            let needle = self.query.to_lowercase();
-            if hay.len() == text.len() {
-                scan(&hay, &needle, &mut self.matches);
-            } else {
-                scan(text, &self.query, &mut self.matches);
-            }
-        }
+        let (matches, truncated) =
+            collect_matches(text, &self.query, self.case_sensitive, Some(MAX_MATCHES));
+        self.matches = matches;
+        self.truncated = truncated;
 
         if self.current >= self.matches.len() {
             self.current = 0;
@@ -174,19 +168,23 @@ impl FindState {
     ///
     /// 用一次线性拼接完成，避免「先换前面的、后面的字节偏移就失效」这类问题。
     pub fn replace_all_matches(&mut self, text: &str) -> Option<Replacement> {
-        self.rebuild(text);
-        if self.matches.is_empty() {
+        // 展示用的 `matches` 有 MAX_MATCHES 上限；「全部替换」必须覆盖全文，
+        // 否则大文档里只会换掉前两万处。这里单独不带上限地扫描一遍。
+        let (all_matches, _) = collect_matches(text, &self.query, self.case_sensitive, None);
+        if all_matches.is_empty() {
+            self.mark_dirty();
+            self.rebuild(text);
             return None;
         }
 
-        let count = self.matches.len();
+        let count = all_matches.len();
         let capacity = text
             .len()
             .saturating_add(self.replacement.len().saturating_mul(count));
         let mut out = String::with_capacity(capacity);
         let mut cursor = 0usize;
         let mut last_end = 0usize;
-        for found in &self.matches {
+        for found in &all_matches {
             out.push_str(&text[cursor..found.start]);
             out.push_str(&self.replacement);
             cursor = found.end;
@@ -209,21 +207,137 @@ impl FindState {
     }
 }
 
-fn scan(haystack: &str, needle: &str, out: &mut Vec<Match>) {
+/// 收集匹配；`limit` 为 `None` 表示不限量。返回是否因为达到上限而截断。
+fn collect_matches(
+    text: &str,
+    query: &str,
+    case_sensitive: bool,
+    limit: Option<usize>,
+) -> (Vec<Match>, bool) {
+    let mut out = Vec::new();
+    let truncated = if case_sensitive {
+        scan(text, query, &mut out, limit)
+    } else {
+        scan_case_insensitive(text, query, &mut out, limit)
+    };
+    (out, truncated)
+}
+
+fn scan(haystack: &str, needle: &str, out: &mut Vec<Match>, limit: Option<usize>) -> bool {
     if needle.is_empty() {
-        return;
+        return false;
     }
     let mut from = 0usize;
     while let Some(offset) = haystack[from..].find(needle) {
         let start = from + offset;
         let end = start + needle.len();
-        out.push(Match { start, end });
-        if out.len() >= MAX_MATCHES {
-            return;
+        if limit.is_some_and(|limit| out.len() >= limit) {
+            return true;
         }
+        out.push(Match { start, end });
         // 空模式不会出现（上面已挡），所以 end > start，前进是安全的
         from = end;
     }
+    false
+}
+
+/// 大小写不敏感扫描。返回的字节偏移始终落在**原文**的字符边界上。
+///
+/// 不直接对全文做 `to_lowercase()` 再拿偏移切原文：某些字符（如土耳其语 `İ`）
+/// 小写后字节数会变，偏移会对不上甚至切在 UTF-8 中间。这里构造折叠串的同时
+/// 记录每个原字符对应的区间，再按区间映射回原文偏移。
+fn scan_case_insensitive(
+    text: &str,
+    query: &str,
+    out: &mut Vec<Match>,
+    limit: Option<usize>,
+) -> bool {
+    let needle = query.to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
+    // 纯 ASCII 文本走快路径：无需分配折叠串，字节扫描天然落在字符边界
+    if text.is_ascii() && needle.is_ascii() {
+        return scan_ascii_case_insensitive(text.as_bytes(), needle.as_bytes(), out, limit);
+    }
+
+    struct Segment {
+        folded_start: usize,
+        folded_end: usize,
+        orig_start: usize,
+        orig_end: usize,
+    }
+
+    let mut folded = String::with_capacity(text.len());
+    let mut segments: Vec<Segment> = Vec::new();
+    for (orig_start, ch) in text.char_indices() {
+        let folded_start = folded.len();
+        folded.extend(ch.to_lowercase());
+        let folded_end = folded.len();
+        if folded_end > folded_start {
+            segments.push(Segment {
+                folded_start,
+                folded_end,
+                orig_start,
+                orig_end: orig_start + ch.len_utf8(),
+            });
+        }
+    }
+
+    let mut from = 0usize;
+    while let Some(offset) = folded[from..].find(&needle) {
+        let folded_start = from + offset;
+        let folded_end = folded_start + needle.len();
+        // 起点落在哪个原字符展开出的折叠段里，就映射到那个原字符的开头；
+        // 终点对应的最后一个原字符的结尾，就是匹配在原文里的结束位置。
+        let start_index = segments.partition_point(|seg| seg.folded_end <= folded_start);
+        let end_index = segments.partition_point(|seg| seg.folded_start < folded_end);
+        if let (Some(first), Some(last)) = (
+            segments.get(start_index),
+            end_index.checked_sub(1).and_then(|i| segments.get(i)),
+        ) {
+            if limit.is_some_and(|limit| out.len() >= limit) {
+                return true;
+            }
+            out.push(Match {
+                start: first.orig_start,
+                end: last.orig_end,
+            });
+        }
+        from = folded_end;
+    }
+    false
+}
+
+fn scan_ascii_case_insensitive(
+    haystack: &[u8],
+    needle: &[u8],
+    out: &mut Vec<Match>,
+    limit: Option<usize>,
+) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let mut index = 0usize;
+    while index + needle.len() <= haystack.len() {
+        let matches = haystack[index..index + needle.len()]
+            .iter()
+            .zip(needle)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b));
+        if matches {
+            if limit.is_some_and(|limit| out.len() >= limit) {
+                return true;
+            }
+            out.push(Match {
+                start: index,
+                end: index + needle.len(),
+            });
+            index += needle.len();
+        } else {
+            index += 1;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -406,6 +520,42 @@ mod tests {
         };
         assert!(f.replace_current("anything").is_none());
         assert!(f.replace_all_matches("anything").is_none());
+    }
+
+    #[test]
+    fn case_insensitive_unicode_folding_maps_back_to_original_offsets() {
+        // 土耳其语 İ 小写后是 "i\u{307}"（字节数变了），匹配偏移必须映射回原文的 İ，
+        // 否则替换会切在 UTF-8 中间或丢掉大小写不敏感语义。
+        let mut f = FindState {
+            query: "i".into(),
+            replacement: "Y".into(),
+            dirty: true,
+            ..Default::default()
+        };
+        f.rebuild("İx");
+        assert_eq!(f.matches.len(), 1);
+        assert_eq!(f.matches[0], Match { start: 0, end: "İ".len() });
+        let replaced = f.replace_current("İx").expect("应当替换");
+        assert_eq!(replaced.text, "Yx");
+    }
+
+    #[test]
+    fn replace_all_is_not_capped_by_display_limit() {
+        let text = "a".repeat(MAX_MATCHES + 5);
+        let mut f = FindState {
+            query: "a".into(),
+            replacement: "bb".into(),
+            case_sensitive: true,
+            dirty: true,
+            ..Default::default()
+        };
+        f.rebuild(&text);
+        assert_eq!(f.matches.len(), MAX_MATCHES);
+        assert!(f.truncated, "超出展示上限要标出来");
+
+        let replaced = f.replace_all_matches(&text).expect("应当替换全部");
+        assert_eq!(replaced.count, MAX_MATCHES + 5);
+        assert_eq!(replaced.text.len(), (MAX_MATCHES + 5) * 2);
     }
 
     #[test]

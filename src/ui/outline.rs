@@ -4,7 +4,6 @@ use egui::{Align, Layout, RichText, ScrollArea, Sense, Ui};
 
 use crate::app::{Action, App, Reveal};
 use crate::i18n::fill;
-use crate::markdown;
 use crate::shortcuts;
 
 /// 标题在侧栏里最多显示这么多字符，超出打省略号（完整文本放在悬停提示里）。
@@ -12,11 +11,11 @@ const MAX_TITLE_CHARS: usize = 34;
 
 pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
     let App {
-        doc,
         headings,
         prefs,
         reveal,
         cursor_line,
+        line_index,
         ..
     } = app;
     let s = prefs.language.strings();
@@ -91,7 +90,7 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
                             );
                             let response = ui.add(egui::Label::new(text).sense(Sense::click()));
                             if response.clicked() {
-                                let at = markdown::line_char_offset(&doc.text, heading.line);
+                                let at = line_index.line_char_offset(heading.line);
                                 *reveal = Some(Reveal {
                                     char_start: at,
                                     char_end: at,

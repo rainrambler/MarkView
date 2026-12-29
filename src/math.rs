@@ -52,17 +52,23 @@ struct Metrics {
 
 /// 一张画好的公式。
 struct Entry {
+    key: Key,
     texture: TextureHandle,
     metrics: Metrics,
-    /// 最近一次被用到时的序号，驱逐用。
-    tick: u64,
+    /// 最近一次被用到时的帧号，驱逐用。
+    used_frame: u64,
 }
 
 /// 公式贴图缓存。放在 [`crate::app::App`] 里，跨帧复用。
 #[derive(Default)]
 pub struct MathCache {
-    entries: HashMap<Key, Entry>,
-    tick: u64,
+    /// 键哈希 -> 同哈希桶（冲突极罕见，但命中仍要比较完整 Key）。
+    /// 这样每帧查找只借原文计算哈希，不必为构造 `Key` 而克隆每个公式源码。
+    entries: HashMap<u64, Vec<Entry>>,
+    /// 帧号由调用方在每帧开始时递增，驱逐时据此避开本帧正在用的贴图。
+    frame: u64,
+    /// 正文行高度量缓存：`(字号 bits, 缩放 bits) -> (行高, 基线)`，不必每个公式每帧重排 "x"。
+    row_metrics_cache: HashMap<(u32, u32), (f32, f32)>,
 }
 
 impl MathCache {
@@ -71,52 +77,104 @@ impl MathCache {
         self.entries.clear();
     }
 
+    /// 每帧开始时调用一次，标记本帧用到的贴图。
+    pub fn begin_frame(&mut self) {
+        self.frame = self.frame.wrapping_add(1).max(1);
+    }
+
     /// 取缓存，没有就现画。返回值借用 `self`，所以调用方要先把需要的东西拷出来。
     fn get_or_render(
         &mut self,
         ctx: &egui::Context,
-        key: &Key,
-        color: Color,
+        tex: &str,
+        display: bool,
+        color: [u8; 4],
+        em_px: u32,
+        render_color: Color,
     ) -> Result<&Entry, String> {
-        self.tick += 1;
-
-        if !self.entries.contains_key(key) {
-            let (image, metrics) = render(&key.tex, key.display, color, key.em_px as f32)?;
-            let name = format!("litesee.math.{:016x}", hash(key));
+        if self.frame == 0 {
+            self.frame = 1;
+        }
+        let frame = self.frame;
+        let key_hash = hash_parts(tex, display, color, em_px);
+        let hit = self
+            .entries
+            .get(&key_hash)
+            .is_some_and(|bucket| bucket.iter().any(|entry| entry.key.matches(tex, display, color, em_px)));
+        if !hit {
+            let (image, metrics) = render(tex, display, render_color, em_px as f32)?;
+            let name = format!("litesee.math.{key_hash:016x}");
             let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
-            self.entries.insert(
-                key.clone(),
-                Entry {
-                    texture,
-                    metrics,
-                    tick: self.tick,
+            let entry = Entry {
+                key: Key {
+                    tex: tex.to_owned(),
+                    display,
+                    color,
+                    em_px,
                 },
-            );
+                texture,
+                metrics,
+                used_frame: frame,
+            };
+            self.entries.entry(key_hash).or_default().push(entry);
             self.evict();
         }
 
-        let tick = self.tick;
-        let entry = self.entries.get_mut(key).expect("上面刚插入过或本来就有");
-        entry.tick = tick;
+        let bucket = self
+            .entries
+            .get_mut(&key_hash)
+            .expect("上面刚插入过或本来就有");
+        let entry = bucket
+            .iter_mut()
+            .find(|entry| entry.key.matches(tex, display, color, em_px))
+            .expect("上面刚插入过或本来就有");
+        entry.used_frame = frame;
         Ok(entry)
     }
 
+    fn entry_count(&self) -> usize {
+        self.entries.values().map(Vec::len).sum()
+    }
+
     fn evict(&mut self) {
-        // 只挤掉这一帧没用到的：一篇公式特别多的文档里，屏幕上那些每一帧都要用，
-        // 挤掉它们就会变成"每帧重画"，比多占几 MB 显存糟糕得多
-        let tick = self.tick;
-        while self.entries.len() > MAX_ENTRIES {
-            let Some(oldest) = self
+        // 只挤掉本帧没用到的：一屏可见公式超过上限时宁可暂时超额，
+        // 也不要把正在显示的贴图挤掉、下一帧再重新光栅化。
+        while self.entry_count() > MAX_ENTRIES {
+            let Some((hash, index, _)) = self
                 .entries
                 .iter()
-                .filter(|(_, entry)| entry.tick < tick)
-                .min_by_key(|(_, entry)| entry.tick)
-                .map(|(key, _)| key.clone())
+                .flat_map(|(hash, bucket)| {
+                    bucket
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, entry)| entry.used_frame < self.frame)
+                        .map(move |(index, entry)| (*hash, index, entry.used_frame))
+                })
+                .min_by_key(|(_, _, used_frame)| *used_frame)
             else {
                 return;
             };
-            self.entries.remove(&oldest);
+            if let Some(bucket) = self.entries.get_mut(&hash) {
+                bucket.remove(index);
+                if bucket.is_empty() {
+                    self.entries.remove(&hash);
+                }
+            }
         }
+    }
+
+    fn cached_row_metrics(
+        &mut self,
+        ui: &Ui,
+        font_id: egui::FontId,
+        key: (u32, u32),
+    ) -> (f32, f32) {
+        if let Some(&metrics) = self.row_metrics_cache.get(&key) {
+            return metrics;
+        }
+        let metrics = row_metrics(ui, font_id);
+        self.row_metrics_cache.insert(key, metrics);
+        metrics
     }
 }
 
@@ -130,6 +188,15 @@ struct Key {
     /// 每 em 多少物理像素（取整）。亚像素级的差异不值得重画一张，
     /// 顺手也让同一个缩放档位下反复重排时命中同一份缓存。
     em_px: u32,
+}
+
+impl Key {
+    fn matches(&self, tex: &str, display: bool, color: [u8; 4], em_px: u32) -> bool {
+        self.display == display
+            && self.color == color
+            && self.em_px == em_px
+            && self.tex == tex
+    }
 }
 
 /// 画一个公式。`display` 为真表示 `$$...$$`（独占一行、居中）。
@@ -149,22 +216,25 @@ pub fn show(cache: &RefCell<MathCache>, ui: &mut Ui, tex: &str, display: bool) {
     let color = ui.visuals().text_color();
     let font_id = egui::TextStyle::Body.resolve(ui.style());
     let em = font_id.size;
-    let em_px = (em * ui.ctx().pixels_per_point()).round().clamp(6.0, 512.0);
-    let (row_height, ascent) = row_metrics(ui, font_id);
-
-    let key = Key {
-        tex: tex.to_owned(),
-        display,
-        color: color.to_array(),
-        em_px: em_px as u32,
-    };
+    let ppp = ui.ctx().pixels_per_point();
+    let em_px = (em * ppp).round().clamp(6.0, 512.0);
+    let metrics_key = (font_id.size.to_bits(), ppp.to_bits());
 
     // 借用要在这里结束：下面还要拿 ui 去分配空间
-    let painted = {
+    let (row_height, ascent, painted) = {
         let mut cache = cache.borrow_mut();
-        cache
-            .get_or_render(ui.ctx(), &key, ratex_color(color))
-            .map(|entry| (entry.texture.id(), entry.metrics))
+        let (row_height, ascent) = cache.cached_row_metrics(ui, font_id, metrics_key);
+        let painted = cache
+            .get_or_render(
+                ui.ctx(),
+                tex,
+                display,
+                color.to_array(),
+                em_px as u32,
+                ratex_color(color),
+            )
+            .map(|entry| (entry.texture.id(), entry.metrics));
+        (row_height, ascent, painted)
     };
     let (texture, metrics) = match painted {
         Ok(painted) => painted,
@@ -400,10 +470,15 @@ fn row_metrics(ui: &Ui, font_id: egui::FontId) -> (f32, f32) {
     (row.size.y.max(fallback), ascent)
 }
 
-/// 缓存键的哈希，用来给贴图起名字（同名贴图会互相顶掉，所以必须跟着键走）。
-fn hash(key: &Key) -> u64 {
+/// 按缓存键的各个字段计算哈希，既做桶下标也用来给贴图起名字。
+///
+/// 直接接受借用字段而不是 `&Key`，命中路径上就不必先克隆一份 `tex`。
+fn hash_parts(tex: &str, display: bool, color: [u8; 4], em_px: u32) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    key.hash(&mut hasher);
+    tex.hash(&mut hasher);
+    display.hash(&mut hasher);
+    color.hash(&mut hasher);
+    em_px.hash(&mut hasher);
     hasher.finish()
 }
 
