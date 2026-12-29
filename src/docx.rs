@@ -868,15 +868,11 @@ fn load_image(dest: &str, base_dir: Option<&Path>) -> Option<(Vec<u8>, f64)> {
             .decode(compact)
             .ok()?
     } else {
-        // http(s) / file:// 没法在这里下载，退回 alt 文本。
-        if dest.contains("://") {
+        // http(s) 等远程地址没法在这里下载，退回 alt 文本；`file://` 是本地文件，照常解析。
+        if dest.contains("://") && !dest.starts_with("file://") {
             return None;
         }
-        let path = Path::new(dest);
-        let path = match base_dir {
-            Some(dir) => dir.join(path),
-            None => path.to_path_buf(),
-        };
+        let path = crate::uri::local_file_path(dest, base_dir)?;
         std::fs::read(path).ok()?
     };
 

@@ -915,16 +915,9 @@ fn resolve_image(dest: &str, opts: &ArticleExportOptions) -> String {
 }
 
 fn local_path(dest: &str, base_dir: Option<&Path>) -> PathBuf {
-    let unescaped = dest.strip_prefix("file://").unwrap_or(dest);
-    let path = Path::new(unescaped);
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    let base = base_dir
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_default();
-    base.join(path)
+    // 统一走 uri 里的规则：百分号解码 + `file://`（含 Windows 盘符 / UNC）解析，
+    // 这样「插入图片」写出的相对编码路径也能被内联成 base64。
+    crate::uri::local_file_path(dest, base_dir).unwrap_or_default()
 }
 
 fn mime_of(path: &Path) -> &'static str {

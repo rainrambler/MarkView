@@ -97,8 +97,11 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
         mermaid,
         math,
         edition,
+        preview_source,
+        text_version,
         ..
     } = app;
+    let version = *text_version;
 
     let strings = prefs.language.strings();
     let mut changed = false;
@@ -128,7 +131,9 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
     let render_math: Option<&egui_commonmark::RenderMathFn> =
         prefs.render_math.then_some(&render_math);
 
-    let mut source = RenderSource::new(&doc.text);
+    // 渲染副本只跟正文版本走：缓存命中时不再每帧拷贝全文、重扫围栏 / 脚注。
+    let cached = preview_source.get_mut(version, &doc.text);
+    let has_mermaid = cached.has_mermaid;
 
     ui.scope(|ui| {
         if let Some(style) = article_style {
@@ -159,58 +164,61 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
                     };
 
                     // 绝大多数文档没有 Mermaid：整篇渲染，任务列表的复选框能直接改回渲染副本
-                    if !mermaid::has_mermaid(&source.text) {
-                        let response = viewer().show_mut(ui, cache, &mut source.text);
+                    if !has_mermaid {
+                        let response = viewer().show_mut(ui, cache, &mut cached.source.text);
                         changed = response.response.changed();
                         return;
                     }
 
                     // 有 Mermaid：逐段渲染，再把（可能被复选框改过的）文本重新拼起来。
                     // 拼装而不是原地改，是因为分段之后各处偏移都会变，重拼一遍最省心。
-                    let mut rebuilt = String::with_capacity(source.text.len());
-                    // Mermaid 块的序号：渲染缓存和防抖都按它排队
-                    let mut block = 0usize;
-                    for (index, segment) in mermaid::split(&source.text).into_iter().enumerate() {
-                        match segment {
-                            Segment::Markdown(src) => {
-                                // 纯空白段没有可渲染的东西，原样留下
-                                if src.trim().is_empty() {
-                                    rebuilt.push_str(src);
-                                    continue;
-                                }
-                                // 段是借来的，渲染要可变借用，先拷一份出来
-                                let mut scratch = src.to_owned();
-                                show_segment(ui, index, |ui| {
-                                    viewer().show_mut(ui, cache, &mut scratch);
-                                });
-                                if scratch != src {
-                                    changed = true;
-                                }
-                                rebuilt.push_str(&scratch);
-                            }
-                            Segment::Mermaid { raw, source: tex } => {
-                                rebuilt.push_str(raw);
-                                if let Err(err) = mermaid.show(ui, block, tex, content_width) {
-                                    // 语法还没写对（打字到一半就是这种状态）：先按代码块显示，
-                                    // 顺便把原因摆出来，别让这块地方凭空消失
+                    {
+                        let text = cached.source.text.as_str();
+                        let mut rebuilt = String::with_capacity(text.len());
+                        // Mermaid 块的序号：渲染缓存和防抖都按它排队
+                        let mut block = 0usize;
+                        for (index, segment) in mermaid::split(text).into_iter().enumerate() {
+                            match segment {
+                                Segment::Markdown(src) => {
+                                    // 纯空白段没有可渲染的东西，原样留下
+                                    if src.trim().is_empty() {
+                                        rebuilt.push_str(src);
+                                        continue;
+                                    }
+                                    // 段是借来的，渲染要可变借用，先拷一份出来
+                                    let mut scratch = src.to_owned();
                                     show_segment(ui, index, |ui| {
-                                        viewer().show_mut(ui, cache, &mut raw.to_owned());
+                                        viewer().show_mut(ui, cache, &mut scratch);
                                     });
-                                    ui.colored_label(
-                                        ui.visuals().warn_fg_color,
-                                        fill(
-                                            strings.mermaid_prefix,
-                                            &[("err", &err.message(strings))],
-                                        ),
-                                    );
+                                    if scratch != src {
+                                        changed = true;
+                                    }
+                                    rebuilt.push_str(&scratch);
                                 }
-                                block += 1;
+                                Segment::Mermaid { raw, source: tex } => {
+                                    rebuilt.push_str(raw);
+                                    if let Err(err) = mermaid.show(ui, block, tex, content_width) {
+                                        // 语法还没写对（打字到一半就是这种状态）：先按代码块显示，
+                                        // 顺便把原因摆出来，别让这块地方凭空消失
+                                        show_segment(ui, index, |ui| {
+                                            viewer().show_mut(ui, cache, &mut raw.to_owned());
+                                        });
+                                        ui.colored_label(
+                                            ui.visuals().warn_fg_color,
+                                            fill(
+                                                strings.mermaid_prefix,
+                                                &[("err", &err.message(strings))],
+                                            ),
+                                        );
+                                    }
+                                    block += 1;
+                                }
                             }
                         }
-                    }
 
-                    if changed {
-                        source.text = rebuilt;
+                        if changed {
+                            cached.source.text = rebuilt;
+                        }
                     }
                 });
             });
@@ -218,7 +226,9 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
 
     if changed {
         // 复选框被点 -> 副本和原文只差那几个字节，还原标签后写回正文
-        doc.text = source.into_document_text();
+        if let Some(source) = preview_source.take_source() {
+            doc.text = source.into_document_text();
+        }
         // 走正常的"已修改"流程
         app.touch();
     }
@@ -238,6 +248,50 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
 /// 脚注定义也在这份副本里搬到文末（预览按文末注释区展示）。原位置用等长的空格和
 /// 保留的换行盖住，正文偏移不变；搬走的定义块另外记下起止偏移，还原时把（可能被
 /// 复选框改过的）文末副本贴回原位。
+/// 预览渲染副本的跨帧缓存。
+///
+/// [`RenderSource::new`] 要拷贝正文、用 pulldown-cmark 扫脚注定义、再逐行改写围栏标签，
+/// 对长文档来说是大头开销；它只依赖正文文本，所以按 `text_version` 缓存，正文没变时
+/// 每帧直接复用。是否含 Mermaid 块也顺带缓存，免得每帧再扫一遍全文。
+#[derive(Default)]
+pub struct PreviewSource {
+    cached: Option<CachedPreview>,
+}
+
+struct CachedPreview {
+    version: u64,
+    source: RenderSource,
+    has_mermaid: bool,
+}
+
+impl PreviewSource {
+    /// 换文档时释放旧副本。
+    pub fn clear(&mut self) {
+        self.cached = None;
+    }
+
+    fn get_mut(&mut self, version: u64, text: &str) -> &mut CachedPreview {
+        let stale = self
+            .cached
+            .as_ref()
+            .is_none_or(|cached| cached.version != version);
+        if stale {
+            let source = RenderSource::new(text);
+            let has_mermaid = mermaid::has_mermaid(&source.text);
+            self.cached = Some(CachedPreview {
+                version,
+                source,
+                has_mermaid,
+            });
+        }
+        self.cached.as_mut().expect("刚刚填充")
+    }
+
+    fn take_source(&mut self) -> Option<RenderSource> {
+        self.cached.take().map(|cached| cached.source)
+    }
+}
+
 struct RenderSource {
     text: String,
     /// (副本里的字节偏移, 原文标签)，按偏移升序。

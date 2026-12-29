@@ -6,7 +6,7 @@ use crate::app::{
     Action, AdaptSourceState, AfterDiscard, App, Dialog, ExportArticleState, ExternalChoice,
     InsertTableState,
 };
-use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform, analyze, rewrite_source};
+use crate::beautify::{ImageMode, MathMode, NoticeKind, Platform};
 use crate::document::DiskConflict;
 use crate::i18n::{Strings, fill};
 use crate::insert::TableAlign;
@@ -71,14 +71,15 @@ enum AdaptChoice {
     Apply,
 }
 
-fn adapt_source(app: &App, ctx: &Context, state: &mut AdaptSourceState) -> AdaptChoice {
+fn adapt_source(app: &mut App, ctx: &Context, state: &mut AdaptSourceState) -> AdaptChoice {
     let s = app.prefs.language.strings();
     let platform = state.options.platform;
     let platform_label = match platform {
         Platform::WeChat => s.article_platform_wechat,
         Platform::Zhihu => s.article_platform_zhihu,
     };
-    let result = rewrite_source(&app.doc.text, &state.options);
+    // 弹窗开着时每帧都会重画；结果按正文版本和规则缓存，选项变了才重写全文。
+    let result = app.cached_rewrite(&state.options);
     let mut choice = AdaptChoice::None;
 
     let response = Modal::new(egui::Id::unique("litesee.dialog.adapt_source")).show(ctx, |ui| {
@@ -167,7 +168,7 @@ enum ArticleChoice {
     Save,
 }
 
-fn export_article(app: &App, ctx: &Context, state: &mut ExportArticleState) -> ArticleChoice {
+fn export_article(app: &mut App, ctx: &Context, state: &mut ExportArticleState) -> ArticleChoice {
     let s = app.prefs.language.strings();
     let mut choice = ArticleChoice::None;
 
@@ -233,10 +234,8 @@ fn export_article(app: &App, ctx: &Context, state: &mut ExportArticleState) -> A
 
         ui.add_space(10.0);
         ui.label(RichText::new(s.article_notices).strong());
-        let notices = analyze(
-            &app.doc.text,
-            &state.options(app.doc.dir(), app.prefs.render_math),
-        );
+        let options = state.options(app.doc.dir(), app.prefs.render_math);
+        let notices = app.cached_article_notices(&options);
         if notices.is_empty() {
             ui.label(RichText::new(s.article_notices_empty).small().weak());
         } else {

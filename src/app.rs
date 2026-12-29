@@ -14,7 +14,9 @@ use egui::{Context, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::CodeTheme;
 
-use crate::beautify::{ArticleExportOptions, ImageMode, MathMode, Platform, RewriteOptions};
+use crate::beautify::{
+    ArticleExportOptions, ImageMode, MathMode, Notice, Platform, RewriteOptions, RewriteResult,
+};
 use crate::document::{DiskConflict, DocError, Document};
 use crate::docx;
 use crate::edition::Edition;
@@ -36,6 +38,10 @@ pub const APP_NAME: &str = "LiteSee";
 
 /// 偏好设置在 eframe storage 里的键。
 const PREFS_KEY: &str = "litesee.preferences.v1";
+
+/// 外部文件改动的巡检间隔。原先每画一帧都 `fs::metadata`，大文档滚动 / 输入时
+/// 每帧多一次系统调用；改成节流后空闲时也靠它定时唤醒检查。
+const DISK_POLL_INTERVAL: Duration = Duration::from_millis(750);
 
 /// 分栏时编辑区的最小宽度，按"分栏可用宽度"（扣掉大纲、状态栏之后）的比例算。
 /// 用比例而不是固定值，是为了窄窗口还能把编辑区拖窄，宽窗口又不会留一条挤到看不见的缝。
@@ -199,6 +205,21 @@ pub struct InsertTableState {
     pub rows: usize,
     pub cols: usize,
     pub align: TableAlign,
+}
+
+/// 「导出文章 HTML」弹窗的风险预扫描缓存。正文或影响扫描结果的两项选项没变就不重跑解析。
+pub(crate) struct AnalyzeCache {
+    version: u64,
+    platform: Platform,
+    render_math: bool,
+    notices: Vec<Notice>,
+}
+
+/// 「适配为文章源码」弹窗的改写结果缓存，避免弹窗开着时每帧重写整篇正文。
+pub(crate) struct AdaptCache {
+    version: u64,
+    options: RewriteOptions,
+    result: RewriteResult,
 }
 
 impl Default for InsertTableState {
@@ -374,6 +395,11 @@ pub struct App {
     /// 公式贴图缓存，见 [`crate::math`]。`Rc<RefCell<..>>` 是被
     /// `egui_commonmark` 逼出来的：它的公式回调要求 `'static`，只能由闭包自己持有。
     pub math: Rc<RefCell<math::MathCache>>,
+    /// 预览渲染副本缓存（围栏别名、脚注搬移、Mermaid 分段判断），按 `text_version` 失效。
+    pub preview_source: ui::preview::PreviewSource,
+    /// 弹窗里按需重算的派生结果，见 [`AnalyzeCache`] / [`AdaptCache`]。
+    pub(crate) analyze_cache: Option<AnalyzeCache>,
+    pub(crate) adapt_cache: Option<AdaptCache>,
     pub code_theme: CodeTheme,
     pub dialog: Dialog,
     pub find: FindState,
@@ -395,6 +421,8 @@ pub struct App {
     last_title: Option<String>,
     /// 启动时选中的中文字体路径，"关于"弹窗里会提一句。
     pub font_path: Option<&'static str>,
+    /// 上一次检查磁盘外部改动的时间，见 [`Self::poll_external_change`]。
+    last_disk_poll: Option<Instant>,
     /// 见 [`ScreenshotJob`]。
     screenshot: Option<ScreenshotJob>,
 }
@@ -426,6 +454,9 @@ impl App {
             cache: CommonMarkCache::default(),
             mermaid: mermaid::MermaidCache::default(),
             math: Rc::new(RefCell::new(math::MathCache::default())),
+            preview_source: ui::preview::PreviewSource::default(),
+            analyze_cache: None,
+            adapt_cache: None,
             code_theme: CodeTheme::from_style(&cc.egui_ctx.style_of(cc.egui_ctx.theme())),
             dialog: Dialog::None,
             find: FindState::default(),
@@ -441,6 +472,7 @@ impl App {
             bypass_guard: false,
             last_title: None,
             font_path,
+            last_disk_poll: None,
             screenshot: screenshot_path().map(|path| ScreenshotJob {
                 path,
                 frames_left: screenshot_frames(),
@@ -493,10 +525,57 @@ impl App {
             self.stats = markdown::stats(&self.doc.text);
         }
 
-        // 拆开借用：find 要可变、正文要不可变，直接写 self.find.rebuild(&self.doc.text)
-        // 会让借用检查器看到两个指向 self 的借用，虽然字段其实是分开的
-        let Self { find, doc, .. } = self;
-        find.rebuild(&doc.text);
+        // 查找栏没开时不必每帧为保留的旧查询重扫全文；打开查找时会重新标脏。
+        if self.find.open {
+            // 拆开借用：find 要可变、正文要不可变，直接写 self.find.rebuild(&self.doc.text)
+            // 会让借用检查器看到两个指向 self 的借用，虽然字段其实是分开的
+            let Self { find, doc, .. } = self;
+            find.rebuild(&doc.text);
+        }
+    }
+
+    /// 「导出文章」弹窗的风险预扫描，按正文版本与平台 / 公式开关缓存。
+    pub(crate) fn cached_article_notices(&mut self, opts: &ArticleExportOptions) -> Vec<Notice> {
+        let version = self.text_version;
+        let stale = match &self.analyze_cache {
+            Some(cached) => {
+                cached.version != version
+                    || cached.platform != opts.platform
+                    || cached.render_math != opts.render_math
+            }
+            None => true,
+        };
+        if stale {
+            let notices = crate::beautify::analyze(&self.doc.text, opts);
+            self.analyze_cache = Some(AnalyzeCache {
+                version,
+                platform: opts.platform,
+                render_math: opts.render_math,
+                notices,
+            });
+        }
+        self.analyze_cache
+            .as_ref()
+            .map(|cached| cached.notices.clone())
+            .unwrap_or_default()
+    }
+
+    /// 「适配源码」弹窗的改写结果，按正文版本与规则缓存。
+    pub(crate) fn cached_rewrite(&mut self, options: &RewriteOptions) -> &RewriteResult {
+        let version = self.text_version;
+        let stale = match &self.adapt_cache {
+            Some(cached) => cached.version != version || &cached.options != options,
+            None => true,
+        };
+        if stale {
+            let result = crate::beautify::rewrite_source(&self.doc.text, options);
+            self.adapt_cache = Some(AdaptCache {
+                version,
+                options: options.clone(),
+                result,
+            });
+        }
+        &self.adapt_cache.as_ref().expect("刚刚填充").result
     }
 
     // ---------------------------------------------------------------- 文件
@@ -508,6 +587,10 @@ impl App {
         self.cache = CommonMarkCache::default();
         self.mermaid.clear();
         self.math.borrow_mut().clear();
+        self.preview_source.clear();
+        self.analyze_cache = None;
+        self.adapt_cache = None;
+        self.find.mark_dirty();
         self.text_version = self.text_version.wrapping_add(1);
         self.reveal = Some(Reveal {
             char_start: 0,
@@ -565,8 +648,22 @@ impl App {
     }
 
     /// 每帧看一眼磁盘：发现外部改动且当前没有别的弹窗时，提示用户处理。
-    fn poll_external_change(&mut self) {
-        self.doc.poll_disk();
+    ///
+    /// 文件元数据检查按 [`DISK_POLL_INTERVAL`] 节流，不再每画一帧就做一次
+    /// `stat`；定时 `request_repaint_after` 保证程序空闲时也能及时看到外部改动。
+    fn poll_external_change(&mut self, ctx: &Context) {
+        let should_poll = self.doc.path.is_some() && self.doc.conflict.is_none();
+        if should_poll {
+            let now = Instant::now();
+            let due = self
+                .last_disk_poll
+                .is_none_or(|last| now.duration_since(last) >= DISK_POLL_INTERVAL);
+            if due {
+                self.last_disk_poll = Some(now);
+                self.doc.poll_disk();
+            }
+            ctx.request_repaint_after(DISK_POLL_INTERVAL);
+        }
         if self.dialog == Dialog::None {
             if let Some(conflict) = self.doc.conflict {
                 if !self.doc.conflict_shown {
@@ -582,17 +679,7 @@ impl App {
 
     fn do_new(&mut self) {
         let s = self.prefs.language.strings();
-        self.doc = Document::untitled();
-        self.cache = CommonMarkCache::default();
-        self.mermaid.clear();
-        self.math.borrow_mut().clear();
-        self.find.mark_dirty();
-        self.text_version = self.text_version.wrapping_add(1);
-        self.reveal = Some(Reveal {
-            char_start: 0,
-            char_end: 0,
-        });
-        self.focus_editor = true;
+        self.install_document(Document::untitled());
         self.set_toast_info(s.toast_new_doc);
     }
 
@@ -1025,6 +1112,11 @@ impl App {
                     self.focus_editor = true;
                 }
                 Action::FindStep(delta) => {
+                    // 查找栏关着时 rebuild_derived 不再每帧重扫，这里先把匹配刷新到最新正文
+                    {
+                        let Self { find, doc, .. } = self;
+                        find.rebuild(&doc.text);
+                    }
                     self.find.step(delta);
                     self.reveal_current_match(ctx);
                 }
@@ -1264,7 +1356,7 @@ impl eframe::App for App {
         self.sync_zoom(&ctx);
         self.sync_code_theme(&ctx);
         self.poll_dropped_files(&ctx, &mut actions);
-        self.poll_external_change();
+        self.poll_external_change(&ctx);
         self.handle_shortcuts(&ctx, &mut actions);
         self.handle_close_request(&ctx);
         self.rebuild_derived();
@@ -1519,6 +1611,9 @@ mod tests {
             cache: CommonMarkCache::default(),
             mermaid: mermaid::MermaidCache::default(),
             math: Rc::new(RefCell::new(math::MathCache::default())),
+            preview_source: ui::preview::PreviewSource::default(),
+            analyze_cache: None,
+            adapt_cache: None,
             code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
             dialog: Dialog::None,
             find: FindState::default(),
@@ -1534,6 +1629,7 @@ mod tests {
             bypass_guard: false,
             last_title: None,
             font_path: None,
+            last_disk_poll: None,
             screenshot: None,
         };
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
@@ -1592,6 +1688,9 @@ mod tests {
             cache: CommonMarkCache::default(),
             mermaid: mermaid::MermaidCache::default(),
             math: Rc::new(RefCell::new(math::MathCache::default())),
+            preview_source: ui::preview::PreviewSource::default(),
+            analyze_cache: None,
+            adapt_cache: None,
             code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
             dialog: Dialog::Discard {
                 then: AfterDiscard::NewFile,
@@ -1609,6 +1708,7 @@ mod tests {
             bypass_guard: false,
             last_title: None,
             font_path: None,
+            last_disk_poll: None,
             screenshot: None,
         };
 
@@ -1633,6 +1733,9 @@ mod tests {
             cache: CommonMarkCache::default(),
             mermaid: mermaid::MermaidCache::default(),
             math: Rc::new(RefCell::new(math::MathCache::default())),
+            preview_source: ui::preview::PreviewSource::default(),
+            analyze_cache: None,
+            adapt_cache: None,
             code_theme: CodeTheme::from_style(&ctx.style_of(ctx.theme())),
             dialog: Dialog::None,
             find: FindState::default(),
@@ -1648,6 +1751,7 @@ mod tests {
             bypass_guard: false,
             last_title: None,
             font_path: None,
+            last_disk_poll: None,
             screenshot: None,
         }
     }
