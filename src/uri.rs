@@ -33,6 +33,48 @@ pub fn base_uri(dir: Option<&Path>) -> String {
     format!("{}/", uri.trim_end_matches('/'))
 }
 
+/// 把本地路径渲染成各平台用户习惯看到的样式（toast、悬停提示、错误消息共用）。
+///
+/// * Windows：`fs::canonicalize` 给出的 `\\?\D:\...` 扩展长度前缀还原成 `D:\...`，
+///   `\\?\UNC\server\share` 还原成 `\\server\share`，并统一使用反斜杠；
+/// * macOS / Linux：位于用户主目录下的路径缩写成 `~/...`。
+#[cfg(windows)]
+pub fn display_path(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let stripped = match raw.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_owned(),
+    };
+    stripped.replace('/', "\\")
+}
+
+/// 把本地路径渲染成各平台用户习惯看到的样式（toast、悬停提示、错误消息共用）。
+///
+/// macOS / Linux 上把用户主目录缩写成 `~`，其余路径原样显示。
+#[cfg(not(windows))]
+pub fn display_path(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned());
+    abbreviate_home(&path.to_string_lossy(), home.as_deref())
+}
+
+#[cfg(not(windows))]
+fn abbreviate_home(raw: &str, home: Option<&str>) -> String {
+    if let Some(home) = home {
+        let home = home.trim_end_matches('/');
+        if !home.is_empty() {
+            if raw == home {
+                return "~".to_owned();
+            }
+            if let Some(rest) = raw.strip_prefix(home)
+                && rest.starts_with('/')
+            {
+                return format!("~{rest}");
+            }
+        }
+    }
+    raw.to_owned()
+}
+
 /// 本地目录 -> 能塞进 `file://` URL 的路径片段。
 ///
 /// Windows 上有两个坑：
@@ -224,6 +266,36 @@ mod tests {
             base_uri(Some(Path::new(r"\\server\share\docs"))),
             "file://server/share/docs/"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn display_path_hides_extended_length_prefix() {
+        assert_eq!(
+            display_path(Path::new(r"\\?\D:\docs\笔记.md")),
+            r"D:\docs\笔记.md"
+        );
+        assert_eq!(
+            display_path(Path::new(r"\\?\UNC\server\share\a.md")),
+            r"\\server\share\a.md"
+        );
+        assert_eq!(display_path(Path::new(r"D:/docs/a.md")), r"D:\docs\a.md");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn display_path_abbreviates_home_directory() {
+        assert_eq!(
+            abbreviate_home("/home/me/docs/a.md", Some("/home/me")),
+            "~/docs/a.md"
+        );
+        assert_eq!(abbreviate_home("/home/me", Some("/home/me/")), "~");
+        // 只是前缀相同但不是同一个目录时不能误缩
+        assert_eq!(
+            abbreviate_home("/home/meow/a.md", Some("/home/me")),
+            "/home/meow/a.md"
+        );
+        assert_eq!(abbreviate_home("/tmp/a.md", None), "/tmp/a.md");
     }
 
     #[test]

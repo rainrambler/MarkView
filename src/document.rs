@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::i18n::{Strings, fill};
+use crate::uri::display_path;
 
 /// 「打开 / 另存为」对话框里认的 Markdown 扩展名。
 ///
@@ -73,14 +74,14 @@ impl DocError {
             Self::Read { path, source } => fill(
                 s.error_read,
                 &[
-                    ("path", &path.display().to_string()),
+                    ("path", &display_path(path)),
                     ("err", &source.to_string()),
                 ],
             ),
             Self::Write { path, source } => fill(
                 s.error_write,
                 &[
-                    ("path", &path.display().to_string()),
+                    ("path", &display_path(path)),
                     ("err", &source.to_string()),
                 ],
             ),
@@ -335,7 +336,7 @@ impl Document {
     pub fn full_path(&self, s: &Strings) -> String {
         self.path
             .as_ref()
-            .map(|p| p.display().to_string())
+            .map(|p| display_path(p))
             .unwrap_or_else(|| s.no_path_placeholder.to_owned())
     }
 

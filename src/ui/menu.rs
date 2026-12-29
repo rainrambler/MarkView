@@ -65,10 +65,10 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                             let label = path
                                 .file_name()
                                 .map(|name| name.to_string_lossy().into_owned())
-                                .unwrap_or_else(|| path.display().to_string());
+                                .unwrap_or_else(|| crate::uri::display_path(&path));
                             if ui
                                 .button(label)
-                                .on_hover_text(path.display().to_string())
+                                .on_hover_text(crate::uri::display_path(&path))
                                 .clicked()
                             {
                                 actions.push(Action::OpenPath(path));

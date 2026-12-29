@@ -30,6 +30,7 @@ use crate::prefs::{ArticleTheme, Preferences, ViewMode};
 use crate::shortcuts::keys;
 use crate::ui;
 use crate::ui::find::FindState;
+use crate::uri::display_path;
 
 /// 产品名。窗口标题、`About` 弹窗都引它，改名字只需要动这一处。
 ///
@@ -496,7 +497,7 @@ impl App {
             } else {
                 app.set_toast_error(fill(
                     app.prefs.language.strings().toast_file_not_found,
-                    &[("path", &path.display().to_string())],
+                    &[("path", &display_path(&path))],
                 ));
             }
         }
@@ -614,7 +615,7 @@ impl App {
                 self.install_document(document);
                 self.prefs.touch_recent(&path);
 
-                let shown = path.display().to_string();
+                let shown = display_path(&path);
                 if lossy {
                     self.set_toast_error(fill(s.toast_lossy_open, &[("path", &shown)]));
                 } else {
@@ -636,7 +637,7 @@ impl App {
             Ok(()) => {
                 let lossy = fresh.lossy;
                 self.install_document(fresh);
-                let shown = path.display().to_string();
+                let shown = display_path(&path);
                 if lossy {
                     self.set_toast_error(fill(s.toast_lossy_open, &[("path", &shown)]));
                 } else {
@@ -725,7 +726,7 @@ impl App {
         ui::editor::insert_image(ctx, self, &path, base.as_deref());
         self.set_toast_info(fill(
             s.toast_image_inserted,
-            &[("path", &path.display().to_string())],
+            &[("path", &display_path(&path))],
         ));
     }
 
@@ -774,7 +775,7 @@ impl App {
                 // 文件此时已经存在，canonicalize 能成功
                 let path = path.canonicalize().unwrap_or(path);
                 self.prefs.touch_recent(&path);
-                let shown = path.display().to_string();
+                let shown = display_path(&path);
                 self.set_toast_info(fill(s.toast_saved, &[("path", &shown)]));
             }
             Err(err) => self.set_toast_error(err.message(s)),
@@ -809,7 +810,7 @@ impl App {
                 if let Some(dir) = path.parent() {
                     self.prefs.last_dir = Some(dir.to_path_buf());
                 }
-                let shown = path.display().to_string();
+                let shown = display_path(&path);
                 self.set_toast_info(fill(s.toast_exported, &[("path", &shown)]));
             }
             Err(err) => {
@@ -860,7 +861,7 @@ impl App {
                 if let Some(dir) = path.parent() {
                     self.prefs.last_dir = Some(dir.to_path_buf());
                 }
-                let shown = path.display().to_string();
+                let shown = display_path(&path);
                 self.set_toast_info(fill(s.toast_exported, &[("path", &shown)]));
             }
             Err(err) => self.set_toast_error(fill(s.toast_export_failed, &[("err", &err)])),
@@ -949,7 +950,7 @@ impl App {
                     self.prefs.last_dir = Some(dir.to_path_buf());
                 }
                 self.dialog = Dialog::None;
-                self.set_toast_info(fill(s.toast_exported, &[("path", &path.display().to_string())]));
+                self.set_toast_info(fill(s.toast_exported, &[("path", &display_path(&path))]));
             }
             Err(err) => {
                 self.set_toast_error(fill(s.toast_export_failed, &[("err", &err.to_string())]))
