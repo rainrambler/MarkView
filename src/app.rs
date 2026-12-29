@@ -273,8 +273,6 @@ pub enum Action {
     ToggleLineNumbers,
     ToggleWrap,
     ToggleMath,
-    /// 切换 Word 导出的注释落点（脚注 / 尾注）。
-    ToggleWordEndnotes,
     CycleTheme,
     ZoomIn,
     ZoomOut,
@@ -842,17 +840,11 @@ impl App {
 
         // 图片按文档所在目录解析；公式跟着同一个「数学公式」开关走。
         let base_dir = self.doc.dir();
-        let placement = if self.prefs.word_endnotes {
-            docx::NotePlacement::Endnote
-        } else {
-            docx::NotePlacement::Footnote
-        };
         let result = docx::to_docx(
             &self.doc.text,
             &stem,
             base_dir.as_deref(),
             self.prefs.render_math,
-            placement,
         )
         .and_then(|bytes| std::fs::write(&path, bytes).map_err(|err| err.to_string()));
         match result {
@@ -1101,9 +1093,6 @@ impl App {
                 }
                 Action::ToggleWrap => self.prefs.editor_wrap = !self.prefs.editor_wrap,
                 Action::ToggleMath => self.prefs.render_math = !self.prefs.render_math,
-                Action::ToggleWordEndnotes => {
-                    self.prefs.word_endnotes = !self.prefs.word_endnotes;
-                }
                 Action::CycleTheme => self.prefs.theme = self.prefs.theme.next(),
                 Action::ZoomIn => crate::prefs::apply_zoom(ctx, 1.1),
                 Action::ZoomOut => crate::prefs::apply_zoom(ctx, 1.0 / 1.1),

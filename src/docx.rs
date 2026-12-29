@@ -1,7 +1,7 @@
 //! 把 Markdown 导出成真正的 Word 文档（`.docx`）。
 //!
 //! `.docx` 本身就是一个装着若干 XML 部件的 zip。这里不经过 HTML 中转，而是直接
-//! 消费 `pulldown-cmark` 的事件流生成 WordprocessingML：标题、列表、表格、脚注、
+//! 消费 `pulldown-cmark` 的事件流生成 WordprocessingML：标题、列表、表格、尾注、
 //! 超链接在 Word 里都是原生对象，可以接着编辑、更新目录。
 //!
 //! 设计取舍：
@@ -35,70 +35,7 @@ const DISPLAY_EM_PX: f64 = 16.0;
 /// 单张图片解码后的像素上限，防止坏图把内存吃光。
 const MAX_IMAGE_PIXELS: u64 = 24 * 1024 * 1024;
 
-/// 注释在 Word 里的落点：页脚脚注（每页底部）或文末尾注。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum NotePlacement {
-    #[default]
-    Footnote,
-    Endnote,
-}
-
-impl NotePlacement {
-    /// OOXML 里对应的元素名（`footnote` / `endnote`）。
-    fn element(self) -> &'static str {
-        match self {
-            Self::Footnote => "footnote",
-            Self::Endnote => "endnote",
-        }
-    }
-
-    /// 包在 `<w:footnotes>` / `<w:endnotes>` 里的复数标签。
-    fn container(self) -> &'static str {
-        match self {
-            Self::Footnote => "footnotes",
-            Self::Endnote => "endnotes",
-        }
-    }
-
-    /// 包在 zip 里的部件文件名，例如 `footnotes.xml`。
-    fn part_name(self) -> &'static str {
-        match self {
-            Self::Footnote => "footnotes.xml",
-            Self::Endnote => "endnotes.xml",
-        }
-    }
-
-    fn content_type(self) -> &'static str {
-        match self {
-            Self::Footnote => {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
-            }
-            Self::Endnote => {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"
-            }
-        }
-    }
-
-    fn rel_type(self) -> &'static str {
-        match self {
-            Self::Footnote => {
-                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
-            }
-            Self::Endnote => {
-                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
-            }
-        }
-    }
-
-    fn paragraph_style(self) -> &'static str {
-        match self {
-            Self::Footnote => "FootnoteText",
-            Self::Endnote => "EndnoteText",
-        }
-    }
-}
-
-/// 一段注释：正文在 `xml` 里（已经是 `<w:p>…</w:p>`）。
+/// 一段尾注：正文在 `xml` 里（已经是 `<w:p>…</w:p>`）。
 struct Note {
     id: usize,
     xml: String,
@@ -146,11 +83,10 @@ struct Table {
 struct Builder<'a> {
     base_dir: Option<&'a Path>,
     render_math: bool,
-    placement: NotePlacement,
     body: String,
     notes: Vec<Note>,
     note_ids: HashMap<String, usize>,
-    /// 正在写哪条注释；`None` 表示正文。
+    /// 正在写哪条尾注；`None` 表示正文。
     note_active: Option<usize>,
     rels: Vec<String>,
     media: Vec<(String, Vec<u8>)>,
@@ -169,8 +105,7 @@ struct Builder<'a> {
 ///
 /// `base_dir` 用来解析相对图片路径（一般传文档所在目录）；`title` 写进文档属性。
 /// `render_math` 为真时把 `$...$` 烘成 PNG 嵌入，否则 `$` 原样留在文字里 ——
-/// 和预览 / HTML 导出的「数学公式」开关是同一个意思。
-/// `placement` 决定 GFM 脚注导出成 Word 脚注还是尾注。
+/// 和预览 / HTML 导出的「数学公式」开关是同一个意思。GFM 脚注统一导出成 Word 尾注。
 ///
 /// 返回 `Err` 表示渲染阶段出错（例如图片解码失败），调用方应该提示用户。
 pub fn to_docx(
@@ -178,7 +113,6 @@ pub fn to_docx(
     title: &str,
     base_dir: Option<&Path>,
     render_math: bool,
-    placement: NotePlacement,
 ) -> Result<Vec<u8>, String> {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
@@ -192,7 +126,7 @@ pub fn to_docx(
 
     // 先收成 Vec：表格要先扫一眼有几列才能写 `<w:tblGrid>`。
     let events: Vec<Event<'_>> = Parser::new_ext(text, opts).collect();
-    let mut builder = Builder::new(base_dir, render_math, placement);
+    let mut builder = Builder::new(base_dir, render_math);
     for (index, event) in events.iter().enumerate() {
         builder.handle(event, &events, index);
     }
@@ -200,16 +134,15 @@ pub fn to_docx(
 }
 
 impl<'a> Builder<'a> {
-    fn new(base_dir: Option<&'a Path>, render_math: bool, placement: NotePlacement) -> Self {
+    fn new(base_dir: Option<&'a Path>, render_math: bool) -> Self {
         Self {
             base_dir,
             render_math,
-            placement,
             body: String::with_capacity(4096),
             notes: Vec::new(),
             note_ids: HashMap::new(),
             note_active: None,
-            // rId1..rId3 留给 styles / numbering / 注释部件。
+            // rId1..rId3 留给 styles / numbering / 尾注部件。
             rels: Vec::new(),
             media: Vec::new(),
             next_rid: 4,
@@ -330,7 +263,7 @@ impl<'a> Builder<'a> {
             ));
     }
 
-    /// 插入一个已经写好的 run 内容（`<w:br/>`、`<w:footnoteReference/>` 等）。
+    /// 插入一个已经写好的 run 内容（`<w:br/>`、`<w:endnoteReference/>` 等）。
     fn push_run_xml(&mut self, inner: &str, extra_props: &str) {
         self.ensure_para();
         let props = self.run_props(extra_props);
@@ -484,9 +417,8 @@ impl<'a> Builder<'a> {
             Event::DisplayMath(tex) => self.math(tex, true),
             Event::FootnoteReference(label) => {
                 let id = self.note_id(label);
-                let element = self.placement.element();
                 self.push_run_xml(
-                    &format!("<w:{element}Reference w:id=\"{id}\"/>"),
+                    &format!("<w:endnoteReference w:id=\"{id}\"/>"),
                     r#"<w:vertAlign w:val="superscript"/>"#,
                 );
             }
@@ -531,10 +463,9 @@ impl<'a> Builder<'a> {
                 self.flush_para();
                 let id = self.note_id(label);
                 self.note_active = Some(id - 1);
-                let (element, style) = (self.placement.element(), self.placement.paragraph_style());
-                self.open_para(style, None, 0);
+                self.open_para("EndnoteText", None, 0);
                 self.push_run_xml(
-                    &format!("<w:{element}Ref/>"),
+                    "<w:endnoteRef/>",
                     r#"<w:vertAlign w:val="superscript"/>"#,
                 );
                 self.push_text(" ");
@@ -625,7 +556,7 @@ impl<'a> Builder<'a> {
 
             TagEnd::FootnoteDefinition => {
                 self.flush_para();
-                // 脚注定义结束必须切回正文；否则它后面的内容会继续写进最后一条注释。
+                // 尾注定义结束必须切回正文；否则它后面的内容会继续写进最后一条注释。
                 self.note_active = None;
             }
 
@@ -726,37 +657,26 @@ impl<'a> Builder<'a> {
             self.body.push_str("<w:p/>");
         }
 
-        // 尾注的默认编号是 i / ii / iii，这里统一成阿拉伯数字，和脚注一致。
-        let note_props = match self.placement {
-            NotePlacement::Footnote => "",
-            NotePlacement::Endnote => "<w:endnotePr><w:numFmt w:val=\"decimal\"/></w:endnotePr>",
-        };
+        // 尾注的默认编号是 i / ii / iii，这里统一成阿拉伯数字。
         let document = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
              <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
              xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" \
              xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">\
              <w:body>{body}\
-             <w:sectPr>{note_props}<w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
+             <w:sectPr><w:endnotePr><w:numFmt w:val=\"decimal\"/></w:endnotePr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>\
              <w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" \
              w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>\
              </w:body></w:document>",
             body = self.body,
-            note_props = note_props,
-        );
-        let note_rel = format!(
-            "<Relationship Id=\"rId3\" Type=\"{}\" Target=\"{}\"/>",
-            self.placement.rel_type(),
-            self.placement.part_name()
         );
         let rels = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
              <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
              <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>\
              <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>\
-             {note_rel}\
+             <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes\" Target=\"endnotes.xml\"/>\
              {hyperlinks}</Relationships>",
-            note_rel = note_rel,
             hyperlinks = self.rels.join(""),
         );
         let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
@@ -765,13 +685,7 @@ impl<'a> Builder<'a> {
             <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>\
             <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>\
             </Relationships>";
-        let note_override = format!(
-            "<Override PartName=\"/word/{}\" ContentType=\"{}\"/>",
-            self.placement.part_name(),
-            self.placement.content_type()
-        );
-        let content_types = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+        let content_types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
             <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
             <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
             <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
@@ -779,12 +693,10 @@ impl<'a> Builder<'a> {
             <Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
             <Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>\
             <Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>\
-            {note_override}\
+            <Override PartName=\"/word/endnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml\"/>\
             <Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
             <Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>\
-            </Types>",
-            note_override = note_override,
-        );
+            </Types>";
         let core = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
              <cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
@@ -798,7 +710,6 @@ impl<'a> Builder<'a> {
             <Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">\
             <Application>LiteSee</Application></Properties>";
 
-        let note_part = notes_xml(self.placement, &self.notes);
         let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
         for (name, data) in [
             ("[Content_Types].xml", content_types.as_bytes()),
@@ -806,16 +717,13 @@ impl<'a> Builder<'a> {
             ("word/document.xml", document.as_bytes()),
             ("word/styles.xml", styles_xml().as_bytes()),
             ("word/numbering.xml", numbering_xml().as_bytes()),
+            ("word/endnotes.xml", endnotes_xml(&self.notes).as_bytes()),
             ("word/_rels/document.xml.rels", rels.as_bytes()),
             ("docProps/core.xml", core.as_bytes()),
             ("docProps/app.xml", app.as_bytes()),
         ] {
             parts.push((name.to_owned(), data.to_vec()));
         }
-        parts.push((
-            format!("word/{}", self.placement.part_name()),
-            note_part.into_bytes(),
-        ));
         for (name, data) in self.media {
             parts.push((format!("word/media/{name}"), data));
         }
@@ -1015,8 +923,6 @@ fn styles_xml() -> String {
          <w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\"/><w:sz w:val=\"18\"/></w:rPr></w:style>\
          <w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/>\
          <w:basedOn w:val=\"Normal\"/><w:qFormat/></w:style>\
-         <w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/>\
-         <w:basedOn w:val=\"Normal\"/><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>\
          <w:style w:type=\"paragraph\" w:styleId=\"EndnoteText\"><w:name w:val=\"endnote text\"/>\
          <w:basedOn w:val=\"Normal\"/><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>\
          <w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>\
@@ -1060,14 +966,12 @@ fn numbering_xml() -> String {
     numbering
 }
 
-fn notes_xml(placement: NotePlacement, notes: &[Note]) -> String {
-    let container = placement.container();
-    let element = placement.element();
-    let mut out = format!(
+fn endnotes_xml(notes: &[Note]) -> String {
+    let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
-         <w:{container} xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
-         <w:{element} w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:{element}>\
-         <w:{element} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:{element}>",
+         <w:endnotes xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
+         <w:endnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>\
+         <w:endnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>",
     );
     for note in notes {
         let body = if note.xml.is_empty() {
@@ -1075,12 +979,9 @@ fn notes_xml(placement: NotePlacement, notes: &[Note]) -> String {
         } else {
             note.xml.clone()
         };
-        out.push_str(&format!(
-            "<w:{element} w:id=\"{}\">{body}</w:{element}>",
-            note.id
-        ));
+        out.push_str(&format!("<w:endnote w:id=\"{}\">{body}</w:endnote>", note.id));
     }
-    out.push_str(&format!("</w:{container}>"));
+    out.push_str("</w:endnotes>");
     out
 }
 
@@ -1091,14 +992,7 @@ mod tests {
     use zip::ZipArchive;
 
     fn export(markdown: &str) -> Vec<u8> {
-        to_docx(
-            markdown,
-            "测试标题",
-            None,
-            false,
-            NotePlacement::Footnote,
-        )
-        .expect("导出不该失败")
+        to_docx(markdown, "测试标题", None, false).expect("导出不该失败")
     }
 
     fn part(bytes: &[u8], name: &str) -> String {
@@ -1127,7 +1021,7 @@ mod tests {
             "word/document.xml",
             "word/styles.xml",
             "word/numbering.xml",
-            "word/footnotes.xml",
+            "word/endnotes.xml",
             "word/_rels/document.xml.rels",
             "docProps/core.xml",
             "docProps/app.xml",
@@ -1185,30 +1079,8 @@ mod tests {
     }
 
     #[test]
-    fn footnotes_and_links_become_real_relationships() {
-        let bytes = export("看这里[^1]和[链接](https://example.com)。\n\n[^1]: 脚注内容\n");
-        let doc = part(&bytes, "word/document.xml");
-        let notes = part(&bytes, "word/footnotes.xml");
-        let rels = part(&bytes, "word/_rels/document.xml.rels");
-        assert!(doc.contains("<w:footnoteReference"), "{doc}");
-        assert!(doc.contains("<w:hyperlink"), "{doc}");
-        assert!(notes.contains("<w:footnoteRef/>"), "{notes}");
-        assert!(notes.contains("脚注内容"), "{notes}");
-        assert!(rels.contains("relationships/footnotes"), "{rels}");
-        assert!(rels.contains("https://example.com"), "{rels}");
-        assert!(rels.contains("TargetMode=\"External\""), "{rels}");
-    }
-
-    #[test]
-    fn endnotes_use_the_endnotes_part_and_reference_elements() {
-        let bytes = to_docx(
-            "看这里[^1]。\n\n[^1]: 尾注内容\n",
-            "t",
-            None,
-            false,
-            NotePlacement::Endnote,
-        )
-        .unwrap();
+    fn endnotes_and_links_become_real_relationships() {
+        let bytes = export("看这里[^1]和[链接](https://example.com)。\n\n[^1]: 尾注内容\n");
         let all = names(&bytes);
         assert!(!all.iter().any(|name| name == "word/footnotes.xml"), "{all:?}");
         assert!(all.iter().any(|name| name == "word/endnotes.xml"), "{all:?}");
@@ -1220,6 +1092,7 @@ mod tests {
         assert!(doc.contains("<w:endnoteReference w:id=\"1\"/>"), "{doc}");
         assert!(!doc.contains("<w:footnoteReference"), "{doc}");
         assert!(doc.contains("<w:endnotePr>"), "{doc}");
+        assert!(doc.contains("<w:hyperlink"), "{doc}");
         assert!(notes.contains("<w:endnotes "), "{notes}");
         assert!(notes.contains("<w:endnote w:id=\"1\">"), "{notes}");
         assert!(notes.contains("<w:endnoteRef/>"), "{notes}");
@@ -1227,21 +1100,24 @@ mod tests {
         assert!(notes.contains("w:type=\"separator\""), "{notes}");
         assert!(rels.contains("relationships/endnotes"), "{rels}");
         assert!(rels.contains("Target=\"endnotes.xml\""), "{rels}");
+        assert!(rels.contains("https://example.com"), "{rels}");
+        assert!(rels.contains("TargetMode=\"External\""), "{rels}");
         assert!(types.contains("/word/endnotes.xml"), "{types}");
         assert!(types.contains("wordprocessingml.endnotes+xml"), "{types}");
         assert!(styles.contains("w:styleId=\"EndnoteText\""), "{styles}");
+        assert!(!styles.contains("w:styleId=\"FootnoteText\""), "{styles}");
     }
 
     #[test]
-    fn content_after_a_footnote_definition_stays_in_the_body() {
+    fn content_after_an_endnote_definition_stays_in_the_body() {
         // 回归测试：以前 TagEnd::FootnoteDefinition 后没有清掉注释目标，
         // 定义之后的正文会被写进最后一条脚注里，Word 正文里凭空少一段。
-        let bytes = export("正文[^1]\n\n[^1]: 注释内容\n\n后续正文\n");
+        let bytes = export("正文[^1]\n\n[^1]: 尾注内容\n\n后续正文\n");
         let doc = part(&bytes, "word/document.xml");
-        let notes = part(&bytes, "word/footnotes.xml");
+        let notes = part(&bytes, "word/endnotes.xml");
         assert!(doc.contains("后续正文"), "{doc}");
         assert!(!notes.contains("后续正文"), "{notes}");
-        assert!(notes.contains("注释内容"), "{notes}");
+        assert!(notes.contains("尾注内容"), "{notes}");
     }
 
     #[test]
@@ -1252,7 +1128,6 @@ mod tests {
             "t",
             Some(&root.join("assets")),
             false,
-            NotePlacement::Footnote,
         )
         .expect("导出不该失败");
         let all = names(&bytes);
@@ -1265,9 +1140,9 @@ mod tests {
 
     #[test]
     fn math_is_baked_into_an_image_unless_switched_off() {
-        let on = to_docx("公式 $x^2$", "t", None, true, NotePlacement::Footnote).unwrap();
+        let on = to_docx("公式 $x^2$", "t", None, true).unwrap();
         assert!(names(&on).contains(&"word/media/image1.png".to_owned()));
-        let off = to_docx("公式 $x^2$", "t", None, false, NotePlacement::Footnote).unwrap();
+        let off = to_docx("公式 $x^2$", "t", None, false).unwrap();
         assert!(!names(&off).iter().any(|name| name.starts_with("word/media/")));
         let doc = part(&off, "word/document.xml");
         assert!(doc.contains("$x^2$"), "{doc}");
@@ -1280,7 +1155,6 @@ mod tests {
             "t",
             None,
             false,
-            NotePlacement::Footnote,
         )
         .unwrap();
         assert!(names(&bytes).contains(&"word/media/image1.png".to_owned()));
@@ -1288,14 +1162,7 @@ mod tests {
 
     #[test]
     fn broken_math_keeps_its_source() {
-        let bytes = to_docx(
-            "坏公式 $\\frac{1}{$ 结束",
-            "t",
-            None,
-            true,
-            NotePlacement::Footnote,
-        )
-        .unwrap();
+        let bytes = to_docx("坏公式 $\\frac{1}{$ 结束", "t", None, true).unwrap();
         let doc = part(&bytes, "word/document.xml");
         assert!(doc.contains("frac"), "{doc}");
         assert!(!names(&bytes).iter().any(|name| name.starts_with("word/media/")));

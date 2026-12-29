@@ -54,10 +54,9 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   GFM footnotes are numbered by first reference and collected into a styled end-of-document
   section with back-links.
 - Export to Word (`.docx`): a real editable document, not an HTML file with a new extension.
-  Headings, lists, tables, task lists, footnotes / endnotes and links become native Word
-  objects; local images, Mermaid diagrams and formulas are embedded as PNGs, so the file is
-  self-contained. The View → Math switch applies here too, and View → Word endnotes chooses
-  whether GFM footnotes export as page footnotes (default) or endnotes.
+  Headings, lists, tables, task lists, GFM footnotes (exported as native Word endnotes) and
+  links become native Word objects; local images, Mermaid diagrams and formulas are embedded
+  as PNGs, so the file is self-contained. The View → Math switch applies here too.
 - Recent-files list, drag and drop, and `litesee notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 - **External change detection**: if an open file is edited or deleted elsewhere, you're asked to
@@ -264,7 +263,7 @@ that explicitly asks for `\color{red}` keeps its own colour. The export honours 
 
 The Word export takes a different road: rather than converting HTML to Word, it consumes the same
 pulldown-cmark event stream and writes WordprocessingML parts (`document.xml`, `styles.xml`,
-`numbering.xml`, `footnotes.xml`, relationships) straight into a zip. That keeps tables, footnotes
+`numbering.xml`, `endnotes.xml`, relationships) straight into a zip. That keeps tables, endnotes
 and hyperlinks editable in Word. Images are resolved relative to the document, and Mermaid blocks
 and LaTeX formulas reuse the preview's pure-Rust renderers — baked to PNG at 2× so the finished
 file is portable. The *View → Math* switch applies here as well; with it off, `$...$` stays literal.
@@ -288,7 +287,7 @@ cargo test
   has depth), keeps explicit `\color{...}` colours, leaves broken formulas as source text, and
   leaves `$...$` alone when math is switched off.
 - `docx.rs` — builds a real `.docx` in memory and reads it back: required parts, native
-  headings/lists/tables/footnotes/hyperlinks, XML escaping, local image embedding, Mermaid and
+  headings/lists/tables/endnotes/hyperlinks, XML escaping, local image embedding, Mermaid and
   formula rasterisation, and the math switch (off → source text stays in the document).
 - `mermaid.rs` — fence splitting: a `mermaid` fence nested inside another fence does not count,
   unterminated fences, CRLF, and the invariant that re-joining every segment reproduces the

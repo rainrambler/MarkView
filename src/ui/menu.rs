@@ -240,17 +240,6 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 {
                     actions.push(Action::ToggleMath);
                 }
-                if ui
-                    .add(
-                        egui::Button::new(s.item_word_endnotes)
-                            .shortcut_text("")
-                            .selected(prefs.word_endnotes),
-                    )
-                    .on_hover_text(s.item_word_endnotes_hint)
-                    .clicked()
-                {
-                    actions.push(Action::ToggleWordEndnotes);
-                }
                 ui.separator();
 
                 if ui
