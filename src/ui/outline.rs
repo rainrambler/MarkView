@@ -88,7 +88,14 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
                                     .size(10.0)
                                     .weak(),
                             );
-                            let response = ui.add(egui::Label::new(text).sense(Sense::click()));
+                            // 按当前栏宽截断，而不是无限占宽：否则长标题会把可拖动的侧栏撑宽，
+                            // 并且这个宽度还会被 egui 的 PanelState 记下来，看起来像有最小宽度。
+                            let response = ui.add(
+                                egui::Label::new(text)
+                                    .truncate()
+                                    .show_tooltip_when_elided(false)
+                                    .sense(Sense::click()),
+                            );
                             if response.clicked() {
                                 let at = line_index.line_char_offset(heading.line);
                                 *reveal = Some(Reveal {

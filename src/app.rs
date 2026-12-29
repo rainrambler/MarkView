@@ -1769,6 +1769,44 @@ mod tests {
         }
     }
 
+    /// 回归测试：大纲里的长标题不能把左侧栏越撑越宽（否则看起来像有最小宽度、拖不窄）。
+    #[test]
+    fn long_outline_title_does_not_widen_panel() {
+        let ctx = Context::default();
+        let mut app = app_with(Document::untitled(), &ctx);
+        app.doc.text = format!("# {}\n", "很长的标题".repeat(20));
+        app.rebuild_derived();
+        assert!(!app.headings.is_empty());
+
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let mut width = 0.0;
+        for _ in 0..4 {
+            let mut out = ctx.run_ui(input(), |ui| {
+                let panel = egui::Panel::left("litesee.outline.panel")
+                    .resizable(true)
+                    .default_size(230.0)
+                    .min_size(160.0)
+                    .max_size(420.0)
+                    .show(ui, |ui| {
+                        let mut actions = Vec::new();
+                        crate::ui::outline::show(&mut app, ui, &mut actions);
+                    });
+                width = panel.response.rect.width();
+            });
+            out.textures_delta.clear();
+        }
+        assert!(
+            width <= 231.0,
+            "长标题把大纲栏撑到了 {width}，应当保持默认宽度"
+        );
+    }
+
     /// 外部改动还没处理时保存，必须先问用户，不能悄悄覆盖磁盘内容。
     #[test]
     fn save_with_pending_conflict_asks_before_overwriting() {
