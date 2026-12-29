@@ -201,7 +201,9 @@ pub fn line_char_offset(text: &str, line: usize) -> usize {
 /// 不挂 KaTeX、不跑 JS、不需要联网，缩放和打印都是矢量的。关掉则 `$` 原样留在文字里
 /// —— 和预览区的「数学公式」开关是同一个意思。
 pub fn to_html(text: &str, title: &str, lang: &str, render_math: bool) -> String {
-    use pulldown_cmark::{Event, Options, Parser, html};
+    use std::collections::HashMap;
+
+    use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};
 
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
@@ -213,15 +215,95 @@ pub fn to_html(text: &str, title: &str, lang: &str, render_math: bool) -> String
         opts.insert(Options::ENABLE_MATH);
     }
 
+    // 第一遍把脚注定义从正文里摘出来，等正文渲染完再统一追加成文末注释区。
+    // 这样无论定义写在源码哪里，导出的 HTML 都符合“尾注”的阅读顺序；
+    // 同时还能补上回跳链接（pulldown-cmark 自己的 `footnote-definition` 没有）。
+    let mut definitions: HashMap<String, Vec<Event<'static>>> = HashMap::new();
+    let mut events: Vec<Event<'static>> = Vec::new();
+    let mut parser = Parser::new_ext(text, opts);
+    while let Some(event) = parser.next() {
+        if let Event::Start(Tag::FootnoteDefinition(label)) = event {
+            let label = label.into_string();
+            let mut body = Vec::new();
+            let mut depth = 1usize;
+            for event in parser.by_ref() {
+                match &event {
+                    Event::Start(Tag::FootnoteDefinition(_)) => depth += 1,
+                    Event::End(TagEnd::FootnoteDefinition) => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                body.push(math_event_of(event.into_static()));
+            }
+            definitions.insert(label, body);
+        } else {
+            events.push(math_event_of(event.into_static()));
+        }
+    }
+
+    // 按正文里首次引用的顺序编号，并把引用换成带锚点的上标。
+    let mut order: Vec<String> = Vec::new();
+    let mut numbers: HashMap<String, usize> = HashMap::new();
+    let mut occurrences: HashMap<String, usize> = HashMap::new();
+    let mut rendered_events: Vec<Event<'static>> = Vec::with_capacity(events.len());
+    for event in events {
+        let Event::FootnoteReference(label) = event else {
+            rendered_events.push(event);
+            continue;
+        };
+        let key = label.to_string();
+        if !definitions.contains_key(&key) {
+            // 只有引用没有定义：按普通文字留在原地，别凭空造一条空注释。
+            rendered_events.push(Event::Text(CowStr::from(format!("[^{key}]"))));
+            continue;
+        }
+        let number = *numbers.entry(key.clone()).or_insert_with(|| {
+            order.push(key.clone());
+            order.len()
+        });
+        let seen = occurrences.entry(key).or_insert(0);
+        *seen += 1;
+        let id = if *seen == 1 {
+            format!("fnref-{number}")
+        } else {
+            format!("fnref-{number}-{seen}")
+        };
+        rendered_events.push(Event::InlineHtml(CowStr::from(format!(
+            r##"<sup class="footnote-reference" id="{id}"><a href="#fn-{number}">{number}</a></sup>"##
+        ))));
+    }
+
     let mut body = String::with_capacity(text.len() * 3 / 2);
-    html::push_html(
-        &mut body,
-        Parser::new_ext(text, opts).map(|event| match event {
-            Event::InlineMath(tex) => math_event(&tex, false),
-            Event::DisplayMath(tex) => math_event(&tex, true),
-            other => other,
-        }),
-    );
+    html::push_html(&mut body, rendered_events.into_iter());
+
+    if !order.is_empty() {
+        let mut notes = String::from(
+            "<section class=\"footnotes\" role=\"doc-endnotes\">\n\
+             <hr />\n<ol>\n",
+        );
+        for (index, label) in order.iter().enumerate() {
+            let number = index + 1;
+            let mut rendered = String::new();
+            if let Some(events) = definitions.remove(label) {
+                html::push_html(&mut rendered, events.into_iter());
+            }
+            let rendered = rendered.trim_end();
+            let backref = format!(
+                r##"<a href="#fnref-{number}" class="footnote-backref" role="doc-backlink">↩</a>"##
+            );
+            let content = match rendered.strip_suffix("</p>") {
+                Some(prefix) => format!("{prefix} {backref}</p>"),
+                None => format!("{rendered}{backref}"),
+            };
+            notes.push_str(&format!("<li id=\"fn-{number}\">{content}</li>\n"));
+        }
+        notes.push_str("</ol>\n</section>\n");
+        body.push_str(&notes);
+    }
 
     format!(
         "<!doctype html>\n\
@@ -240,6 +322,15 @@ pub fn to_html(text: &str, title: &str, lang: &str, render_math: bool) -> String
         title = escape_html(title),
         css = EXPORT_CSS,
     )
+}
+
+/// 把事件流里的公式事件换成导出用的 HTML / 源码，其余事件原样保留。
+fn math_event_of(event: pulldown_cmark::Event<'static>) -> pulldown_cmark::Event<'static> {
+    match event {
+        pulldown_cmark::Event::InlineMath(tex) => math_event(&tex, false),
+        pulldown_cmark::Event::DisplayMath(tex) => math_event(&tex, true),
+        other => other,
+    }
 }
 
 /// 一条公式要变成什么东西：能排就换成 SVG，排不出来就把源码原样留在正文里。
@@ -317,6 +408,14 @@ img { max-width: 100%; height: auto; }
 .math-inline svg { margin: 0 .12em; }
 .math-display { display: block; margin: 1.2em 0; }
 .math-display svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+/* 脚注：统一收在文末，引用上标可跳到注释，注释末尾的箭头可跳回正文 */
+sup.footnote-reference { font-size: .75em; line-height: 0; }
+sup.footnote-reference a { text-decoration: none; }
+.footnotes { margin-top: 2.5em; font-size: .9em; color: var(--muted); }
+.footnotes hr { margin: 0 0 1em; }
+.footnotes ol { padding-left: 1.6em; }
+.footnotes li { margin-bottom: .5em; }
+.footnote-backref { text-decoration: none; margin-left: .25em; }
 hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
 del { color: var(--muted); }
 @media print { .markdown-body { max-width: none; padding: 0; } }
@@ -378,5 +477,38 @@ mod tests {
             html.contains("rgba(255,0,0,1)"),
             "\\color{{red}} 不该被 currentColor 顶掉：{html}"
         );
+    }
+
+    #[test]
+    fn footnotes_are_collected_into_a_styled_end_section() {
+        // 定义故意写在引用前面：导出后正文仍在前，注释统一收在文末。
+        let md = "[^a]: 注释里也有公式 $x^2$\n\n正文引用[^a]，再见[^a]。\n";
+        let html = to_html(md, "t", "zh", true);
+        let notes = html.find(r#"<section class="footnotes""#).expect("应有文末注释区");
+        let body = html.find("正文引用").expect("应有正文");
+        assert!(body < notes, "注释区必须在正文之后：{html}");
+        assert!(!html.contains("footnote-definition"), "不该再有旧式内联定义：{html}");
+        assert!(html.contains(r#"<sup class="footnote-reference" id="fnref-1">"#), "{html}");
+        assert!(html.contains(r#"id="fnref-1-2""#), "重复引用要有独立锚点：{html}");
+        assert!(html.contains(r#"<li id="fn-1">"#), "{html}");
+        assert!(html.contains(r##"href="#fnref-1""##), "{html}");
+        assert!(html.contains("footnote-backref"), "{html}");
+        // 脚注里的公式也要照常变成 SVG，而不是把 $...$ 留在注释文字里。
+        assert!(html.contains("<svg"), "脚注里的公式应被排版：{html}");
+    }
+
+    #[test]
+    fn footnote_definition_without_reference_is_dropped() {
+        // 没有被引用到的定义不应留下孤立的注释块。
+        let html = to_html("正文\n\n[^orphan]: 没人引用\n", "t", "zh", true);
+        assert!(!html.contains(r#"<section class="footnotes""#), "{html}");
+        assert!(!html.contains("没人引用"), "{html}");
+    }
+
+    #[test]
+    fn reference_without_definition_stays_as_text() {
+        let html = to_html("正文[^missing]\n", "t", "zh", true);
+        assert!(html.contains("[^missing]"), "{html}");
+        assert!(!html.contains(r#"class="footnote-reference""#), "{html}");
     }
 }

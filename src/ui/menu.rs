@@ -153,6 +153,9 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 if item(ui, s.item_insert_image, &key(keys::INSERT_IMAGE)) {
                     actions.push(Action::InsertImage);
                 }
+                if item(ui, s.item_insert_footnote, &key(keys::INSERT_FOOTNOTE)) {
+                    actions.push(Action::InsertFootnote);
+                }
             });
 
             // ---------------------------------------------------------- 视图
@@ -236,6 +239,17 @@ pub fn show(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
                     .clicked()
                 {
                     actions.push(Action::ToggleMath);
+                }
+                if ui
+                    .add(
+                        egui::Button::new(s.item_word_endnotes)
+                            .shortcut_text("")
+                            .selected(prefs.word_endnotes),
+                    )
+                    .on_hover_text(s.item_word_endnotes_hint)
+                    .clicked()
+                {
+                    actions.push(Action::ToggleWordEndnotes);
                 }
                 ui.separator();
 

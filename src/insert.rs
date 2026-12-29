@@ -169,6 +169,88 @@ pub fn insert_image_at(
     (out, (alt_start + 2, alt_end))
 }
 
+/// 扫一遍正文，找出下一个可用的数字脚注标签。
+///
+/// 同时扫描 `[^1]` 引用和 `[^1]:` 定义；非纯数字标签（`[^note]`）不参与编号，
+/// 返回现有数字标签的最大值 + 1。
+fn next_footnote_label(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut max = 0usize;
+    let mut i = 0usize;
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'[' && bytes[i + 1] == b'^' {
+            let mut j = i + 2;
+            while j < bytes.len() && bytes[j] != b']' && bytes[j] != b'\n' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b']' {
+                let label = &text[i + 2..j];
+                if !label.is_empty()
+                    && label.bytes().all(|b| b.is_ascii_digit())
+                    && let Ok(number) = label.parse::<usize>()
+                {
+                    max = max.max(number);
+                }
+                i = j;
+            }
+        }
+        i += 1;
+    }
+    max + 1
+}
+
+/// 脚注定义只占一行：选中文字里的换行压成空格，避免破坏 `[^n]: ...` 语法。
+fn footnote_content(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch == '\n' || ch == '\r' {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// 在 `[start, end)` 处插入一个脚注引用 `[^N]`，并在文末追加 `[^N]: ` 定义。
+///
+/// 返回 `(新文本, 定义内容在文本里的字节范围)`：选中了文字时就直接成为注释内容，
+/// 否则范围是一个空光标，正好落在 `]: ` 后面，用户可以直接开始写注释。
+pub fn footnote(text: &str, start: usize, end: usize) -> (String, (usize, usize)) {
+    let (start, end) = (start.min(end), start.max(end)).map_clamped(text.len());
+    let label = next_footnote_label(text);
+    let marker = format!("[^{label}]");
+    let content = footnote_content(&text[start..end]);
+    let trailing_newline = text.ends_with('\n');
+
+    let mut out = String::with_capacity(text.len() + marker.len() + content.len() + 16);
+    out.push_str(&text[..start]);
+    out.push_str(&marker);
+    out.push_str(&text[end..]);
+
+    // 定义前保证一个空行；文件本来以换行结尾的话，追加后也保持这个习惯。
+    if !out.is_empty() {
+        if out.ends_with('\n') {
+            if !out.ends_with("\n\n") {
+                out.push('\n');
+            }
+        } else {
+            out.push_str("\n\n");
+        }
+    }
+    out.push_str(&format!("[^{label}]: "));
+    let content_start = out.len();
+    out.push_str(&content);
+    let content_end = out.len();
+    if trailing_newline {
+        out.push('\n');
+    }
+
+    (out, (content_start, content_end))
+}
+
 /// 把任意文字洗成能安全放进 `![...]` 里的 alt 文本。
 ///
 /// CommonMark 的 alt 里 `[` `]` 和 `\` 都要转义，与其生成一堆反斜杠，不如直接
@@ -333,5 +415,40 @@ mod tests {
         assert_eq!(sanitize_alt("a[b]\nc\\d"), "a b c d");
         assert_eq!(sanitize_alt("  图中  "), "图中");
         assert_eq!(sanitize_alt(""), "");
+    }
+
+    #[test]
+    fn footnote_inserts_reference_and_appends_definition() {
+        let (out, (a, b)) = footnote("正文。\n", 0, 0);
+        assert_eq!(out, "[^1]正文。\n\n[^1]: \n");
+        // 空选区时光标停在定义冒号空格后面，可以直接开始写注释
+        assert_eq!(a, b);
+        assert_eq!(&out[..a], "[^1]正文。\n\n[^1]: ");
+    }
+
+    #[test]
+    fn footnote_reuses_selected_text_as_definition_content() {
+        let (out, (a, b)) = footnote("a note b", 2, 6);
+        assert_eq!(out, "a [^1] b\n\n[^1]: note");
+        assert_eq!(&out[a..b], "note");
+    }
+
+    #[test]
+    fn footnote_picks_the_next_numeric_label() {
+        let (out, _) = footnote("x[^2]\n\n[^2]: old\n", 0, 0);
+        assert!(out.starts_with("[^3]x[^2]"), "{out}");
+        assert!(out.contains("[^3]: "), "{out}");
+        // 非数字标签不参与编号
+        let (out, _) = footnote("x[^note]\n", 0, 0);
+        assert!(out.starts_with("[^1]"), "{out}");
+    }
+
+    #[test]
+    fn footnote_flattens_newlines_in_selected_text() {
+        let source = "前\n中\n后";
+        let (out, (a, b)) = footnote(source, 0, source.len());
+        let content = &out[a..b];
+        assert_eq!(content, "前 中 后");
+        assert!(out.ends_with("[^1]: 前 中 后"), "{out}");
     }
 }

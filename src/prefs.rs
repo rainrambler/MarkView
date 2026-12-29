@@ -103,6 +103,8 @@ pub struct Preferences {
     pub show_syntax_themes: bool,
     /// 预览区是否把 `$...$` / `$$...$$` 渲染成公式。
     pub render_math: bool,
+    /// Word 导出时把 GFM 脚注写成文末尾注（默认写成页脚脚注）。
+    pub word_endnotes: bool,
     /// 预览区文章阅读主题（默认 / 公众号体 / 知乎体）。
     pub article_theme: ArticleTheme,
     /// 界面缩放系数，1.0 为 100%。
@@ -124,6 +126,7 @@ impl Default for Preferences {
             editor_wrap: true,
             show_syntax_themes: false,
             render_math: true,
+            word_endnotes: false,
             article_theme: ArticleTheme::default(),
             zoom: 1.0,
             recent: Vec::new(),
@@ -190,6 +193,7 @@ mod tests {
     fn missing_article_theme_defaults_to_default() {
         let prefs: Preferences = serde_json::from_str("{}").expect("老配置应当能反序列化");
         assert_eq!(prefs.article_theme, ArticleTheme::Default);
+        assert!(!prefs.word_endnotes);
     }
 
     #[test]

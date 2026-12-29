@@ -10,8 +10,11 @@
 //! 渲染的从来不是 `doc.text` 本身，而是 [`RenderSource`] 造的一份副本：它把围栏语言
 //! 标签换成高亮器认得的写法（见那里的注释），渲染完再还原回原文。
 
+use std::ops::Range;
+
 use egui::{FontId, Margin, ScrollArea, TextStyle, Ui};
 use egui_commonmark::CommonMarkViewer;
+use pulldown_cmark::{Event, Options, Parser, Tag};
 
 use crate::app::{Action, App};
 use crate::beautify::{self, Platform};
@@ -221,7 +224,7 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
     }
 }
 
-/// 渲染用的正文副本：围栏语言标签被换成高亮器认得的写法。
+/// 渲染用的正文副本：围栏语言标签被换成高亮器认得的写法，脚注定义搬到文末。
 ///
 /// `egui_commonmark` 关掉 `better_syntax_highlighting`（原因见 `Cargo.toml`）之后，
 /// 代码块高亮走 `egui_extras`，而它解析语言标签用的是 `find_syntax_by_name`
@@ -231,10 +234,28 @@ pub fn show(app: &mut App, ui: &mut Ui, _actions: &mut Vec<Action>) {
 /// 所以渲染前先造一份副本，把这类标签换成 syntect 的规范名。表里的替换**只改大小写、
 /// 字节数不变**，于是副本和原文的偏移一一对应：视图层改的只有复选框那一个字节，
 /// 渲染完用 [`RenderSource::into_document_text`] 把标签换回去，就是用户的原文。
+///
+/// 脚注定义也在这份副本里搬到文末（预览按文末注释区展示）。原位置用等长的空格和
+/// 保留的换行盖住，正文偏移不变；搬走的定义块另外记下起止偏移，还原时把（可能被
+/// 复选框改过的）文末副本贴回原位。
 struct RenderSource {
     text: String,
     /// (副本里的字节偏移, 原文标签)，按偏移升序。
     aliases: Vec<(usize, &'static str)>,
+    /// 原文正文的字节数；副本里 `..body_len` 与原文等长（脚注定义处被空格盖住）。
+    body_len: usize,
+    /// 搬到文末的脚注定义块；没有脚注时为空。
+    moved: Vec<MovedNote>,
+}
+
+/// 一条被搬到文末的脚注定义。
+struct MovedNote {
+    /// 定义块在副本末尾的起始偏移。
+    rendered_start: usize,
+    /// 定义块在原文里的起始偏移。
+    original_start: usize,
+    /// 定义块字节数；搬移与别名替换都不改变长度。
+    len: usize,
 }
 
 /// 小写全名 -> syntect 的规范名。只有大小写不同的才收，长度必须一致。
@@ -255,13 +276,53 @@ const FENCE_ALIASES: &[(&str, &str)] = &[
 
 impl RenderSource {
     fn new(text: &str) -> Self {
-        let mut out = String::with_capacity(text.len());
+        let ranges = footnote_ranges(text);
+
+        // 先把正文里的脚注定义块用等长的空格盖住（保留换行），这样正文里所有偏移
+        // 都不动，任务列表复选框的 span 仍然落在原处。
+        let mut raw = String::with_capacity(text.len());
+        let mut cursor = 0;
+        for range in &ranges {
+            raw.push_str(&text[cursor..range.start]);
+            for ch in text[range.clone()].chars() {
+                if ch == '\n' || ch == '\r' {
+                    raw.push(ch);
+                } else {
+                    for _ in 0..ch.len_utf8() {
+                        raw.push(' ');
+                    }
+                }
+            }
+            cursor = range.end;
+        }
+        raw.push_str(&text[cursor..]);
+        let body_len = raw.len();
+
+        // 再把定义块按原顺序贴到文末；分隔符不是任何一条定义的内容，不参与还原。
+        let mut moved = Vec::with_capacity(ranges.len());
+        if !ranges.is_empty() {
+            raw.push_str("\n\n");
+        }
+        for (index, range) in ranges.iter().enumerate() {
+            if index > 0 {
+                raw.push('\n');
+            }
+            let rendered_start = raw.len();
+            raw.push_str(&text[range.clone()]);
+            moved.push(MovedNote {
+                rendered_start,
+                original_start: range.start,
+                len: range.end - range.start,
+            });
+        }
+
+        let mut out = String::with_capacity(raw.len());
         let mut aliases: Vec<(usize, &'static str)> = Vec::new();
         // 当前打开的围栏：(字符, 长度)。围栏内部不解析，免得把内容里的 ``` 当成新的开头
         let mut fence: Option<(u8, usize)> = None;
 
         // 围栏的判定方式和 `mermaid::split`、`markdown::outline` 保持一致
-        for line in text.split_inclusive('\n') {
+        for line in raw.split_inclusive('\n') {
             let trimmed = line.trim();
             let lead = line.len() - line.trim_start().len();
 
@@ -299,7 +360,12 @@ impl RenderSource {
             }
         }
 
-        Self { text: out, aliases }
+        Self {
+            text: out,
+            aliases,
+            body_len,
+            moved,
+        }
     }
 
     /// 把（可能被复选框改过的）副本还原成用户的正文。
@@ -314,8 +380,48 @@ impl RenderSource {
                 self.text.replace_range(at..at + alias.len(), alias);
             }
         }
-        self.text
+        if self.moved.is_empty() {
+            return self.text;
+        }
+
+        // 正文里定义原来的位置被空格盖着，把文末的副本（含复选框改动）贴回去。
+        let mut doc = self.text[..self.body_len].to_owned();
+        for note in self.moved {
+            let Some(rendered) = self
+                .text
+                .get(note.rendered_start..note.rendered_start + note.len)
+            else {
+                continue;
+            };
+            let end = note.original_start + note.len;
+            if end <= doc.len()
+                && doc.is_char_boundary(note.original_start)
+                && doc.is_char_boundary(end)
+            {
+                doc.replace_range(note.original_start..end, rendered);
+            }
+        }
+        doc
     }
+}
+
+/// 找出全文的脚注定义块在原文里的字节范围（顺序与出现顺序一致）。
+///
+/// 交给 pulldown-cmark 判断块边界，免得自己处理缩进、续行和代码围栏里的假定义。
+fn footnote_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_TASKLISTS);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    opts.insert(Options::ENABLE_FOOTNOTES);
+    opts.insert(Options::ENABLE_DEFINITION_LIST);
+    Parser::new_ext(text, opts)
+        .into_offset_iter()
+        .filter_map(|(event, range)| match event {
+            Event::Start(Tag::FootnoteDefinition(_)) => Some(range),
+            _ => None,
+        })
+        .collect()
 }
 
 /// 这一行是不是围栏开头（3 个以上的 ` 或 ~）。入参已 `trim`，返回值里 `len` 也是字节偏移。
@@ -593,6 +699,77 @@ mod tests {
         let restored = source.into_document_text();
         assert_eq!(restored, doc.replace("[ ]", "[x]"));
         assert!(restored.contains("```rust\n"));
+    }
+
+    #[test]
+    fn footnote_definitions_move_to_the_end() {
+        let doc = "正文[^1] 和 [^b]\n\n[^1]: 第一条\n\n[^b]: 第二条\n\n后记\n";
+        let source = RenderSource::new(doc);
+
+        let body = source.text.find("后记").expect("正文还在");
+        let first = source.text.find("[^1]: 第一条").expect("第一条脚注");
+        let second = source.text.find("[^b]: 第二条").expect("第二条脚注");
+        assert!(body < first, "脚注定义应该排在正文后面：{:?}", source.text);
+        assert!(first < second, "脚注定义应保持原顺序：{:?}", source.text);
+        assert!(
+            source.text[..source.body_len].contains("        "),
+            "原位置应该被空格盖住，保持正文偏移不变"
+        );
+        assert_eq!(source.into_document_text(), doc);
+    }
+
+    /// 脚注定义搬走后，正文里的复选框仍然改在原来的偏移上。
+    #[test]
+    fn checkbox_in_body_survives_moved_footnotes() {
+        let doc = "正文[^1]\n\n[^1]: 注释\n\n- [ ] 待办\n\n后记\n";
+        let mut source = RenderSource::new(doc);
+        let at = source.text.find("[ ]").expect("有复选框");
+        source.text.replace_range(at..at + 3, "[x]");
+
+        let restored = source.into_document_text();
+        assert_eq!(restored, doc.replace("[ ]", "[x]"));
+    }
+
+    /// 脚注定义里的复选框也能写回原文，而不是留在文末副本里。
+    #[test]
+    fn checkbox_in_moved_footnote_survives_round_trip() {
+        let doc = "正文[^1]\n\n[^1]: \n    - [ ] 注释里的待办\n\n后记\n";
+        let mut source = RenderSource::new(doc);
+        let at = source.text.find("[ ]").expect("有复选框");
+        source.text.replace_range(at..at + 3, "[x]");
+
+        let restored = source.into_document_text();
+        assert_eq!(restored, doc.replace("[ ]", "[x]"));
+    }
+
+    /// 代码围栏里的 `[^1]:` 不是脚注定义，不能被当成定义搬走。
+    #[test]
+    fn footnote_syntax_in_code_fence_is_not_moved() {
+        let doc = "正文[^1]\n\n```text\n[^1]: 代码里的假定义\n```\n\n[^1]: 真定义\n";
+        let source = RenderSource::new(doc);
+        let fence = source.text.find("```text").expect("代码围栏还在");
+        let fake = source
+            .text
+            .find("[^1]: 代码里的假定义")
+            .expect("围栏里的文本还在");
+        let real = source.text.find("[^1]: 真定义").expect("真定义");
+        assert!(fence < fake && fake < real, "只搬真定义：{:?}", source.text);
+        assert_eq!(source.into_document_text(), doc);
+    }
+
+    /// 真正渲染一遍：文末注释区必须排在正文后面。
+    #[test]
+    fn footnote_body_renders_after_the_body() {
+        let doc = "正文[^1]\n\n[^1]: 注释内容\n\n后记\n";
+        let source = RenderSource::new(doc);
+        let rects = render_segments(&[&source.text]);
+
+        let body = rect_of(&rects, "后记");
+        let note = rect_of(&rects, "注释内容");
+        assert!(
+            note.min.y > body.min.y,
+            "脚注应显示在正文后面：后记 {body:?}，注释 {note:?}"
+        );
     }
 
     /// 真正渲染一遍：```rust 必须还是彩色的。

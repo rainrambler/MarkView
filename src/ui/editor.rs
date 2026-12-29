@@ -642,6 +642,23 @@ pub fn insert_image(ctx: &Context, app: &mut App, path: &Path, base_dir: Option<
     apply(app, ctx, new_text, selection);
 }
 
+/// 插入脚注：光标处插入 `[^N]`，文末补 `[^N]: ` 定义，并滚动到定义内容处。
+///
+/// 有选区时把选中文字直接当成注释内容，否则光标停在 `]: ` 后面方便接着写。
+pub fn insert_footnote(ctx: &Context, app: &mut App) {
+    let (lo, hi) = selection(ctx).unwrap_or((0, 0));
+    let text = &app.doc.text;
+    let start = char_to_byte(text, lo);
+    let end = char_to_byte(text, hi);
+    let (new_text, (a, b)) = insert::footnote(text, start, end);
+    let selection = (byte_to_char(&new_text, a), byte_to_char(&new_text, b));
+    apply(app, ctx, new_text, selection);
+    app.reveal = Some(Reveal {
+        char_start: selection.0,
+        char_end: selection.1,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

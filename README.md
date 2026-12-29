@@ -27,12 +27,15 @@ cargo run -- notes.md            # open a file (or just drag one into the window
   and the first header cell is selected for typing.
 - Insert a local image as a path relative to the document (falling back to an absolute `file://`
   URI when needed); a selection becomes the image's alt text.
+- Insert a footnote (⌘⌥F): places `[^N]` at the cursor and appends a matching `[^N]:`
+  definition at the end; selected text becomes the note body.
 - Find bar (⌘F) with a live match count and ⌘G / ⌘⇧G to step through matches. ⌘H adds a replace
   row for replacing the current match or all matches at once; replacements are case-sensitive
   aware, handle multi-byte text, and wrap around to the next match.
 
 **Preview**
 - Full GFM: tables, strikethrough, task lists, footnotes, alerts.
+- Footnote definitions are collected into an end-of-document notes area, matching the HTML export.
 - Syntax-highlighted code blocks (syntect); inline and local images both render.
 - **Mermaid diagrams are drawn for real** — parsed, laid out and rasterised in pure Rust, with no
   Node or browser involved. If the syntax is broken, the block falls back to showing its source.
@@ -48,10 +51,13 @@ cargo run -- notes.md            # open a file (or just drag one into the window
 - Export to HTML: a self-contained file with its own stylesheet that follows the system
   light/dark setting and prints cleanly. Formulas are baked in as inline SVG — vector, themed
   via `currentColor`, no KaTeX script and no network; the cost is a somewhat larger file.
+  GFM footnotes are numbered by first reference and collected into a styled end-of-document
+  section with back-links.
 - Export to Word (`.docx`): a real editable document, not an HTML file with a new extension.
-  Headings, lists, tables, task lists, footnotes and links become native Word objects; local
-  images, Mermaid diagrams and formulas are embedded as PNGs, so the file is self-contained.
-  The View → Math switch applies here too.
+  Headings, lists, tables, task lists, footnotes / endnotes and links become native Word
+  objects; local images, Mermaid diagrams and formulas are embedded as PNGs, so the file is
+  self-contained. The View → Math switch applies here too, and View → Word endnotes chooses
+  whether GFM footnotes export as page footnotes (default) or endnotes.
 - Recent-files list, drag and drop, and `litesee notes.md` on the command line.
 - Unsaved changes are caught before the window closes or another file is opened.
 - **External change detection**: if an open file is edited or deleted elsewhere, you're asked to
@@ -88,7 +94,7 @@ On macOS these use ⌘; elsewhere `Command` maps to Ctrl.
 | ⌘K / ⌘⇧C | Link / Inline code |
 | ⌘⇧U / ⌘⇧P | Bullet list / Blockquote |
 | ⌘⌥1 / ⌘⌥2 / ⌘⌥3 | Heading 1 / 2 / 3 |
-| ⌘⌥T / ⌘⌥I | Insert table / image |
+| ⌘⌥T / ⌘⌥I / ⌘⌥F | Insert table / image / footnote |
 | ⌘F | Open the find bar |
 | ⌘H | Open the find / replace bar |
 | ⌘G / ⌘⇧G | Next / previous match |
